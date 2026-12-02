@@ -100,6 +100,23 @@ test('Wischen: vertikales Scrollen öffnet kein Menü und horizontales Wischen u
     return detector.consumeClick();
   })()`), true);
 });
+test('Wischen: Pointer-Handler öffnet Menü auch bei Start auf einer Zeilen-Schaltfläche', () => {
+  const app = appWith([makeItem('x')]);
+  const row = { dataset: { id: 'x', long: 'open' }, setPointerCapture() {} };
+  const button = {};
+  const target = {
+    closest: selector => (
+      selector === '.dh' ? null
+        : selector === '.row[data-long]' ? row
+          : selector === 'button, input, select, textarea' ? button : null
+    ),
+    setPointerCapture() {},
+  };
+  app.fire('pointerdown', { target, pointerId: 1, clientX: 100, clientY: 20 });
+  app.fire('pointermove', { target, pointerId: 1, clientX: 40, clientY: 22 });
+  assert.strictEqual(app.run('uiState.swipeMenuItemId'), 'x');
+  assert.strictEqual(app.run("uiState.swipeMenuMode"), 'postpone');
+});
 test('Wisch-Menü: Schnellwahl ändert nur den Entwurf, OK speichert Pause', () => {
   const app = appWith([makeItem('x')]);
   assert.strictEqual(app.run("openSwipeMenu('x', 'postpone')"), true);

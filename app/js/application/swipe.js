@@ -1,5 +1,5 @@
 class SwipeGestureDetector {
-  constructor(onSwipe, thresholdPx = 56, axisRatio = 1.3) {
+  constructor(onSwipe, thresholdPx = 44, axisRatio = 1.3) {
     this.onSwipe = onSwipe;
     this.thresholdPx = thresholdPx;
     this.axisRatio = axisRatio;

@@ -36,12 +36,15 @@ document.addEventListener('pointerdown', event => {
   }
   const rowElement = event.target.closest('.row[data-long]');
   const startsOnControl = event.target.closest('button, input, select, textarea');
-  if (rowElement && !startsOnControl) {
-    longPress.begin(event, () => {
-      swipeGesture.cancel();
-      dispatchAction(rowElement.dataset.long, rowElement);
-    });
+  if (rowElement) {
+    if (!startsOnControl) {
+      longPress.begin(event, () => {
+        swipeGesture.cancel();
+        dispatchAction(rowElement.dataset.long, rowElement);
+      });
+    }
     swipeGesture.begin(event, rowElement);
+    try { event.target.setPointerCapture(event.pointerId); } catch (error) { /* Browser capture is optional. */ }
   }
 });
 document.addEventListener('pointermove', event => { longPress.move(event); dragSorter.move(event); swipeGesture.move(event); });
