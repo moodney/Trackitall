@@ -1,0 +1,621 @@
+// Charakterisierungstests: halten das aktuelle Verhalten der Items-App fest.
+// Aufruf: node characterization.test.js <pfad-zur-html-datei>
+// Die App-Skripte laufen in einer VM mit Attrappen für DOM und Speicher; die Uhr ist fest.
+process.env.TZ = 'Europe/Berlin';
+const assert = require('assert');
+
+const { createApp, makeItem, appWith, THURSDAY } = require('./harness');
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+
+let passed = 0;
+let failed = 0;
+function test(name, body) {
+  try { body(); passed++; } catch (error) { failed++; console.log(`FAIL ${name}\n     ${String(error.message).split('\n')[0]}`); }
+}
+
+// ---------- Baum ----------
+test('Baum: Kinder nach order sortiert', () => {
+  const app = appWith([makeItem('a', { order: 1 }), makeItem('b', { order: 0 })]);
+  assert.deepStrictEqual(app.json('itemTree.childrenOf(null).map(i => i.id)'), ['b', 'a']);
+});
+test('Baum: Nachfahren in Tiefensuche-Reihenfolge', () => {
+  const app = appWith([makeItem('p'), makeItem('c1', { parentId: 'p' }), makeItem('c2', { parentId: 'p', order: 1 }), makeItem('g', { parentId: 'c1' })]);
+  assert.deepStrictEqual(app.json("itemTree.descendantIdsOf('p')"), ['c1', 'g', 'c2']);
+});
+test('Baum: unbekannte ID liefert undefined', () => {
+  assert.strictEqual(appWith([]).run("itemTree.findById('x')"), undefined);
+});
+
+// ---------- Postpone ----------
+test('Postpone: eigenes Datum in der Zukunft = own', () => {
+  assert.strictEqual(appWith([makeItem('x', { postponedUntil: '2026-11-27' })]).run("itemTree.postponementOf(itemTree.findById('x'))"), 'own');
+});
+test('Postpone: am Zieldatum und danach nicht mehr pausiert', () => {
+  assert.strictEqual(appWith([makeItem('x', { postponedUntil: '2026-11-26' })]).run("itemTree.postponementOf(itemTree.findById('x'))"), '');
+  assert.strictEqual(appWith([makeItem('x', { postponedUntil: '2026-11-25' })]).run("itemTree.postponementOf(itemTree.findById('x'))"), '');
+});
+test('Postpone: Kind erbt Pause vom Parent', () => {
+  const app = appWith([makeItem('p', { postponedUntil: '2026-11-30' }), makeItem('c', { parentId: 'p' })]);
+  assert.strictEqual(app.run("itemTree.postponementOf(itemTree.findById('c'))"), 'inh');
+});
+
+// ---------- Erledigt-Status ----------
+test('isDone: einmalige Aufgabe nutzt done-Flag', () => {
+  const app = appWith([makeItem('a', { completed: true }), makeItem('b')]);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('a'))"), true);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('b'))"), false);
+});
+test('isDone: Intervall-Aufgabe zählt nur Erledigung von heute', () => {
+  const app = appWith([makeItem('a', { intervalDays: 3, completionDates: ['2026-11-26'] }), makeItem('b', { intervalDays: 3, completionDates: ['2026-11-25'] })]);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('a'))"), true);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('b'))"), false);
+});
+test('isDone: Zahl-Tracking zählt Eintrag von heute', () => {
+  const app = appWith([
+    makeItem('a', { trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 1 }] }),
+    makeItem('b', { trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: 1 }] }),
+  ]);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('a'))"), true);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('b'))"), false);
+});
+test('isDone: Kategorie ist nie erledigt', () => {
+  assert.strictEqual(appWith([makeItem('c', { kind: 'category', completed: true })]).run("isCompleted(itemTree.findById('c'))"), false);
+});
+
+// ---------- Datum ----------
+test('Datum: addDays relativ zu heute und zu Basisdatum', () => {
+  const app = appWith([]);
+  assert.strictEqual(app.run('addDays(3)'), '2026-11-29');
+  assert.strictEqual(app.run("addDays(1, '2026-11-30')"), '2026-12-01');
+  assert.strictEqual(app.run("addDays(-7, '2026-11-23')"), '2026-11-16');
+});
+test('Datum: Wochenstart ist Montag', () => {
+  const app = appWith([]);
+  assert.strictEqual(app.run("WeekCalendar.startOf('2026-11-29')"), '2026-11-23');
+  assert.strictEqual(app.run("WeekCalendar.startOf('2026-11-23')"), '2026-11-23');
+  assert.strictEqual(app.run("WeekCalendar.startOf('2026-11-30')"), '2026-11-30');
+});
+
+// ---------- Score und Druck ----------
+test('Score: Intervall nutzt letzte Erledigung, sonst Erstelldatum', () => {
+  const app = appWith([
+    makeItem('a', { intervalDays: 7, completionDates: ['2026-11-19'] }),
+    makeItem('b', { intervalDays: 7, createdAt: '2026-11-19T08:00:00.000Z' }),
+  ]);
+  near(app.run("scheduleOf(itemTree.findById('a')).pressure()"), 1);
+  near(app.run("scheduleOf(itemTree.findById('b')).pressure()"), 1);
+});
+test('Druck: Wochenziel 3, Beispiele aus der Besprechung', () => {
+  const weekly = comps => [makeItem('w', { weeklyTarget: 3, completionDates: comps })];
+  near(appWith(weekly([]), '2026-11-23T10:00:00').run("scheduleOf(itemTree.findById('w')).pressure()"), 3 / 7);
+  near(appWith(weekly(['2026-11-24']), '2026-11-26T10:00:00').run("scheduleOf(itemTree.findById('w')).pressure()"), 0.5);
+  near(appWith(weekly(['2026-11-24']), '2026-11-28T10:00:00').run("scheduleOf(itemTree.findById('w')).pressure()"), 1);
+  near(appWith(weekly(['2026-11-24']), '2026-11-29T10:00:00').run("scheduleOf(itemTree.findById('w')).pressure()"), 2);
+  near(appWith(weekly(['2026-11-23', '2026-11-24', '2026-11-25']), '2026-11-26T10:00:00').run("scheduleOf(itemTree.findById('w')).pressure()"), 0);
+});
+test('Wochenzähler: andere Woche und Doppelte werden nicht gezählt', () => {
+  const app = appWith([makeItem('w', { weeklyTarget: 3, completionDates: ['2026-11-22', '2026-11-23', '2026-11-23', '2026-11-24'] })]);
+  assert.strictEqual(app.run("countCompletionsInWeek(itemTree.findById('w'), WeekCalendar.startOf(clock.todayIsoDate()))"), 2);
+});
+
+// ---------- Heute-Regeln ----------
+test('inDay: markiert, heute fällig, überfällig offen', () => {
+  const app = appWith([
+    makeItem('marked', { plannedForDate: '2026-11-26' }), makeItem('dueToday', { dueDate: '2026-11-26' }),
+    makeItem('overdue', { dueDate: '2026-11-24' }), makeItem('overdueDone', { dueDate: '2026-11-24', completed: true }),
+    makeItem('future', { dueDate: '2026-12-01' }), makeItem('plain'),
+  ]);
+  const result = id => Boolean(app.run(`todayAgenda.isScheduledForToday(itemTree.findById('${id}'))`));
+  assert.deepStrictEqual(['marked', 'dueToday', 'overdue', 'overdueDone', 'future', 'plain'].map(result), [true, true, true, false, false, false]);
+});
+test('Heute-Liste: Auswahl und Reihenfolge', () => {
+  const app = appWith([
+    makeItem('overdue', { dueDate: '2026-11-24' }), makeItem('dueToday', { dueDate: '2026-11-26' }), makeItem('sun', { plannedForDate: '2026-11-26' }),
+    makeItem('interval', { intervalDays: 3, completionDates: ['2026-11-20'] }), makeItem('weekly', { weeklyTarget: 3, completionDates: [] }),
+    makeItem('daily', { intervalDays: 1, completionDates: ['2026-11-25'] }),
+    makeItem('future', { dueDate: '2026-12-01' }), makeItem('later', { intervalDays: 7, completionDates: ['2026-11-25'] }),
+    makeItem('paused', { intervalDays: 1, postponedUntil: '2026-12-01' }), makeItem('doneToday', { intervalDays: 1, completionDates: ['2026-11-26'] }),
+    makeItem('goalReached', { weeklyTarget: 1, completionDates: ['2026-11-23'] }),
+  ]);
+  assert.deepStrictEqual(app.json('todayAgenda.openItems().map(i => i.title)'), ['overdue', 'dueToday', 'sun', 'weekly', 'daily']);
+});
+
+// ---------- CSV ----------
+test('CSV: Kopfzeile, Pfad, Sortierung, Anführungszeichen', () => {
+  const app = appWith([
+    makeItem('cat', { title: 'Gesundheit', kind: 'category' }),
+    makeItem('w', { title: 'Gewicht "kg"', parentId: 'cat', trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 72.5 }, { timestamp: '2026-11-25T08:00:00.000Z', value: 73 }] }),
+  ]);
+  assert.strictEqual(app.run('backupService.exportTrackingCsv(itemStore.items)'), [
+    'pfad,titel,typ,zeitstempel,wert',
+    '"Gesundheit / Gewicht ""kg""","Gewicht ""kg""",num,2026-11-25T08:00:00.000Z,"73"',
+    '"Gesundheit / Gewicht ""kg""","Gewicht ""kg""",num,2026-11-26T08:00:00.000Z,"72.5"',
+  ].join('\n'));
+});
+
+// ---------- Aktionen (Klick-Handler) ----------
+test('Aktion completed: Parent erledigt Aufgaben-Kinder, nicht Kategorie, Intervall, Tracking', () => {
+  const app = appWith([
+    makeItem('p'), makeItem('c1', { parentId: 'p' }), makeItem('g', { parentId: 'c1' }),
+    makeItem('cat', { parentId: 'p', kind: 'category' }), makeItem('iv', { parentId: 'p', intervalDays: 2 }), makeItem('num', { parentId: 'p', trackerType: 'num' }),
+  ]);
+  app.click({ a: 'done', id: 'p' });
+  const done = id => app.item(id).completed;
+  assert.deepStrictEqual(['p', 'c1', 'g', 'cat', 'iv', 'num'].map(done), [true, true, true, false, false, false]);
+});
+test('Aktion completed: Intervall-Aufgabe setzt und entfernt Erledigung von heute', () => {
+  const app = appWith([makeItem('i', { intervalDays: 2 })]);
+  app.click({ a: 'done', id: 'i' });
+  assert.deepStrictEqual(app.item('i').completionDates, ['2026-11-26']);
+  app.click({ a: 'done', id: 'i' });
+  assert.deepStrictEqual(app.item('i').completionDates, []);
+});
+test('Aktion qsave: Zahl wird gespeichert und zählt als Erledigung', () => {
+  const app = appWith([makeItem('n', { trackerType: 'num', intervalDays: 1 })]);
+  app.run("uiState.quickEntryItemId = 'n'");
+  app.elements['#qv'] = { value: '72,5' };
+  app.click({ a: 'qsave' });
+  assert.strictEqual(app.item('n').trackerEntries[0].value, 72.5);
+  assert.deepStrictEqual(app.item('n').completionDates, ['2026-11-26']);
+  assert.strictEqual(app.run('uiState.quickEntryItemId'), null);
+});
+test('Aktion rmq: heutigen Eintrag löschen nimmt Erledigung zurück', () => {
+  const app = appWith([makeItem('n', {
+    trackerType: 'num', intervalDays: 1, completionDates: ['2026-11-26'],
+    trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 70 }, { timestamp: '2026-11-25T08:00:00.000Z', value: 71 }],
+  })]);
+  app.click({ a: 'rmq', id: 'n', t: '2026-11-26T08:00:00.000Z' });
+  assert.strictEqual(app.item('n').trackerEntries.length, 1);
+  assert.deepStrictEqual(app.item('n').completionDates, []);
+});
+test('Aktion settype: Kategorie setzt Aufgabenfelder zurück', () => {
+  const app = appWith([makeItem('x', { dueDate: '2026-11-30', plannedForDate: '2026-11-26', intervalDays: 2, weeklyTarget: 0, trackerType: 'num', completed: true })]);
+  app.run("uiState.editedItemId = 'x'");
+  app.click({ a: 'settype', v: 'cat' });
+  const item = app.item('x');
+  assert.deepStrictEqual([item.kind, item.dueDate, item.plannedForDate, item.intervalDays, item.trackerType, item.completed], ['category', '', '', 0, '', false]);
+});
+test('Aktion pp: Postpone-Schnellwahl addiert sich', () => {
+  const app = appWith([makeItem('x')]);
+  app.run("uiState.editedItemId = 'x'");
+  ['1', '1', '1'].forEach(days => app.click({ a: 'pp', d: days }));
+  assert.strictEqual(app.item('x').postponedUntil, '2026-11-29');
+  app.click({ a: 'pp', d: '7' });
+  assert.strictEqual(app.item('x').postponedUntil, '2026-12-06');
+});
+test('Aktion sun: schaltet Heute-Markierung um', () => {
+  const app = appWith([makeItem('x')]);
+  app.click({ a: 'sun', id: 'x' });
+  assert.strictEqual(app.item('x').plannedForDate, '2026-11-26');
+  app.click({ a: 'sun', id: 'x' });
+  assert.strictEqual(app.item('x').plannedForDate, '');
+});
+test('Aktion zoom: legt Ebene auf den Stapel und setzt Hash', () => {
+  const app = appWith([makeItem('x')]);
+  app.click({ a: 'zoom', id: 'x' });
+  assert.deepStrictEqual(app.json('uiState.zoomStack'), ['x']);
+  assert.strictEqual(app.context.location.hash, 'z1');
+});
+
+// ---------- Zeitplan-Strategien ----------
+test('Zeitplan: passende Strategie je Item', () => {
+  const app = appWith([makeItem('cat', { kind: 'category' }), makeItem('w', { weeklyTarget: 2 }), makeItem('i', { intervalDays: 2 }), makeItem('q', { trackerType: 'num' }), makeItem('o')]);
+  const names = ['cat', 'w', 'i', 'q', 'o'].map(id => app.run(`scheduleOf(itemTree.findById('${id}')).constructor.name`));
+  assert.deepStrictEqual(names, ['CategorySchedule', 'WeeklyGoalSchedule', 'IntervalSchedule', 'EntryTrackedSchedule', 'OnceSchedule']);
+});
+test('Zeitplan: Strategie arbeitet mit eingespeister Uhr', () => {
+  const app = appWith([]);
+  app.run("var fixedClock = { todayIsoDate: () => '2026-12-01', now: () => new Date('2026-12-01T10:00:00') }");
+  near(app.run("new IntervalSchedule({ intervalDays: 2, completionDates: ['2026-11-28'] }, fixedClock).pressure()"), 1.5);
+});
+
+// ---------- Persistenz und Backup ----------
+const legacyBackup = [{ id: 'a', title: 'Alt', postponed: true }, { id: 'b', title: 'Neu', parent: 'a' }];
+test('Persistenz: alte Daten (Array unter orgapp.v1) werden geladen und migriert', () => {
+  const app = createApp(THURSDAY, { 'orgapp.v1': JSON.stringify(legacyBackup) });
+  assert.deepStrictEqual(app.json('itemStore.items.map(i => i.id)'), ['a', 'b']);
+  assert.strictEqual(app.item('a').postponedUntil, '2026-11-27');
+  assert.strictEqual('postponed' in app.item('a'), false);
+});
+test('Persistenz: Speichern schreibt Version 2, die älteren Schlüssel bleiben unberührt', () => {
+  const raw = JSON.stringify(legacyBackup);
+  const app = createApp(THURSDAY, { 'orgapp.v1': raw });
+  app.run('itemStore.notifyChanged()');
+  const saved = JSON.parse(app.storage.get('orgapp.items.v2'));
+  assert.deepStrictEqual([saved.schemaVersion, saved.items.length], [2, 2]);
+  assert.strictEqual(app.storage.get('orgapp.v1'), raw);
+  assert.strictEqual(app.storage.has('orgapp.items'), false);
+});
+test('Migration 1 nach 2: Felder, Eintragsform und Kategorie werden übernommen, v1-Schlüssel bleibt', () => {
+  const v1 = { schemaVersion: 1, items: [
+    { id: 'a', title: 'Gewicht', parent: 'c', order: 2, note: 'n', due: '2026-12-01', done: true, postUntil: '2026-12-05', collapsed: true,
+      created: '2026-11-01T08:00:00.000Z', modified: '2026-11-02T08:00:00.000Z', cat: false, iv: 2, wk: 0, comps: ['2026-11-20'],
+      tk: 'num', tg: 70, en: 'x', ent: [{ t: '2026-11-25T08:00:00.000Z', v: 71 }], day: '2026-11-26' },
+    { id: 'c', title: 'Rubrik', cat: true, order: 0 },
+  ] };
+  const app = createApp(THURSDAY, { 'orgapp.items': JSON.stringify(v1) });
+  assert.deepStrictEqual(app.item('a'), {
+    kind: 'task', id: 'a', title: 'Gewicht', parentId: 'c', order: 2, note: 'n', dueDate: '2026-12-01', completed: true,
+    postponedUntil: '2026-12-05', collapsed: true, createdAt: '2026-11-01T08:00:00.000Z', modifiedAt: '2026-11-02T08:00:00.000Z',
+    intervalDays: 2, weeklyTarget: 0, completionDates: ['2026-11-20'], trackerType: 'num', trackerTarget: 70, trackerOptions: 'x',
+    trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: 71 }], plannedForDate: '2026-11-26',
+  });
+  assert.strictEqual(app.item('c').kind, 'category');
+  assert.strictEqual(app.storage.get('orgapp.items'), JSON.stringify(v1));
+});
+test('Persistenz: kaputte Daten werden als Kopie aufgehoben', () => {
+  const app = createApp(THURSDAY, { 'orgapp.items': '{kaputt' });
+  assert.deepStrictEqual(app.json('itemStore.items'), []);
+  assert.strictEqual(app.storage.get('orgapp.items.corrupt'), '{kaputt');
+});
+test('Migration: unbekannte Version, ungültige Items und Unsinn werden abgelehnt', () => {
+  const app = appWith([]);
+  assert.throws(() => app.run('backupService.parseJson(\'{"schemaVersion":99,"items":[]}\')'));
+  assert.throws(() => app.run('backupService.parseJson(\'[{"nokey":1}]\')'));
+  assert.throws(() => app.run("backupService.parseJson('nonsense')"));
+});
+test('Backup: Export und Import im neuen und im alten Array-Format', () => {
+  const app = appWith([makeItem('a', { intervalDays: 2 })]);
+  const exported = app.run('backupService.exportJson(itemStore.items)');
+  assert.strictEqual(JSON.parse(exported).schemaVersion, 2);
+  assert.strictEqual(app.json(`backupService.parseJson(${JSON.stringify(exported)})`)[0].intervalDays, 2);
+  assert.strictEqual(app.json(`backupService.parseJson(${JSON.stringify(JSON.stringify(legacyBackup))})`).length, 2);
+});
+test('Ansichtseinstellungen: Rundlauf, daily wird zu tree', () => {
+  const app = createApp(THURSDAY, { 'orgapp.v1.v': JSON.stringify({ sp: true, sd: 0, view: 'daily' }) });
+  assert.deepStrictEqual(app.json('[uiState.showPaused, uiState.showCompleted, uiState.activeView]'), [true, false, 'tree']);
+  app.run("uiState.activeView = 'day'; saveViewPreferences()");
+  assert.strictEqual(JSON.parse(app.storage.get('orgapp.v1.v')).view, 'day');
+});
+
+// ---------- Zustand ----------
+test('Store: itemStore.notifyChanged() benachrichtigt Beobachter, Persistenz ist einer davon', () => {
+  const app = appWith([makeItem('a')]);
+  app.run('var notified = 0; itemStore.subscribe(() => { notified++; }); itemStore.notifyChanged()');
+  assert.strictEqual(app.run('notified'), 1);
+  assert.strictEqual(JSON.parse(app.storage.get('orgapp.items.v2')).items.length, 1);
+});
+test('UiState: resetSheet schließt alle Fensterzustände', () => {
+  const app = appWith([]);
+  app.run("uiState.editedItemId = 'x'; uiState.sheetMode = 'item'; uiState.deleteConfirmationId = 'x'; uiState.importConfirmed = true; uiState.showCsv = true; uiState.quickEntryItemId = 'x'; uiState.openSectionsFor = 'x'; uiState.resetSheet()");
+  assert.deepStrictEqual(app.json('[uiState.editedItemId, uiState.sheetMode, uiState.deleteConfirmationId, uiState.importConfirmed, uiState.showCsv, uiState.quickEntryItemId, uiState.openSectionsFor]'), [null, '', null, false, false, null, null]);
+});
+
+// ---------- Befehle und Aktionen ----------
+test('Befehl createItem: trimmt, lehnt leere Titel ab, hängt ans Ende, legt Kategorien an', () => {
+  const app = appWith([makeItem('a', { order: 4 })]);
+  assert.strictEqual(app.run("commands.createItem('   ', null)"), null);
+  const first = app.json("commands.createItem('  Neu  ', null)");
+  const second = app.json("commands.createItem('Rubrik', null, 'category')");
+  assert.deepStrictEqual([first.title, first.order, second.order, second.kind], ['Neu', 5, 6, 'category']);
+});
+test('Befehl moveWithinSiblings: tauscht Nachbarn, Grenzen bleiben stehen', () => {
+  const app = appWith([makeItem('a'), makeItem('b', { order: 1 }), makeItem('c', { order: 2 })]);
+  app.run("commands.moveWithinSiblings('b', -1)");
+  assert.deepStrictEqual(app.json('itemTree.childrenOf(null).map(i => i.id)'), ['b', 'a', 'c']);
+  app.run("commands.moveWithinSiblings('b', -1)");
+  assert.deepStrictEqual(app.json('itemTree.childrenOf(null).map(i => i.id)'), ['b', 'a', 'c']);
+});
+test('Befehl reparent: ans Ende des neuen Parents, Parent klappt auf', () => {
+  const app = appWith([makeItem('p', { collapsed: true }), makeItem('k', { parentId: 'p' }), makeItem('x', { order: 1 })]);
+  app.run("commands.reparent('x', 'p')");
+  assert.deepStrictEqual([app.item('x').parentId, app.item('x').order, app.item('p').collapsed], ['p', 1, false]);
+});
+test('Aktionen: unbekannte Aktion und Aktion ohne offenes Item ändern nichts', () => {
+  const app = appWith([makeItem('a', { dueDate: '2026-11-30' })]);
+  app.click({ a: 'gibtesnicht' });
+  app.click({ a: 'cleardue' });
+  assert.strictEqual(app.item('a').dueDate, '2026-11-30');
+  app.run("uiState.editedItemId = 'a'");
+  app.click({ a: 'cleardue' });
+  assert.strictEqual(app.item('a').dueDate, '');
+});
+test('Eingabefelder: input speichert, change rendert neu, Wochenziel und Intervall schließen sich aus', () => {
+  const app = appWith([makeItem('a', { intervalDays: 2 })]);
+  app.run("uiState.editedItemId = 'a'");
+  app.fire('input', { target: { dataset: { f: 'title' }, value: 'Neuer Titel' } });
+  app.fire('change', { target: { dataset: { f: 'wk' }, value: '9' } });
+  assert.deepStrictEqual([app.item('a').title, app.item('a').weeklyTarget, app.item('a').intervalDays], ['Neuer Titel', 7, 0]);
+});
+test('Eingabe: Enter löst die zugehörige Aktion aus', () => {
+  const app = appWith([]);
+  app.elements['#pi'] = { value: 'Per Enter', focus() {} };
+  app.fire('keydown', { key: 'Enter', target: { id: 'pi' } });
+  assert.deepStrictEqual(app.json('itemStore.items.map(i => i.title)'), ['Per Enter']);
+});
+test('Verlauf: Hash wird als Fenster, Zoom oder Ausgangslage gedeutet', () => {
+  const app = appWith([]);
+  const place = hash => { app.context.location.hash = hash; return app.json('historyNavigator.describePlace()'); };
+  assert.deepStrictEqual([place('#item').kind, place('#z3').depth, place('').kind], ['sheet', 3, 'root']);
+});
+
+// ---------- Zeilenansicht ----------
+test('Baum: Tiefensuche-Reihenfolge ab Wurzel und ab Knoten', () => {
+  const app = appWith([makeItem('a'), makeItem('b', { order: 1 }), makeItem('a1', { parentId: 'a' }), makeItem('a2', { parentId: 'a1' })]);
+  assert.deepStrictEqual(app.json('itemTree.depthFirstIds()'), ['a', 'a1', 'a2', 'b']);
+  assert.deepStrictEqual(app.json("itemTree.depthFirstIds('a1')"), ['a2']);
+});
+test('Zeilenansicht: jedes Layout nutzt nur vorhandene Zellen', () => {
+  const app = appWith([]);
+  assert.strictEqual(app.run('Object.values(RowLayouts).every(layout => layout.cells.every(name => name in rowCells))'), true);
+});
+
+// ---------- Bearbeiten-Fenster ----------
+test('Fenster: Abschnitte haben eindeutige Schlüssel in fester Reihenfolge', () => {
+  const app = appWith([]);
+  assert.deepStrictEqual(app.json('ItemSheetSections.map(section => section.key)'), ['typ', 'note', 'due', 'rep', 'comp', 'trk', 'post', 'mv', 'sub', 'more']);
+});
+test('Fenster: Elternauswahl schließt das Item samt Unterbaum aus', () => {
+  const app = appWith([makeItem('a'), makeItem('b', { parentId: 'a' }), makeItem('c', { order: 1 })]);
+  const html = app.run("renderParentOptions(null, 0, 'a', null)");
+  assert.ok(html.includes('value="c"') && !html.includes('value="a"') && !html.includes('value="b"'));
+});
+
+// ---------- Bedienung: Tippen, Abbrechen, Auf- und Zuklappen ----------
+test('Zeilen: Tippen und langes Drücken je nach Art des Items', () => {
+  const app = appWith([makeItem('cat', { kind: 'category' }), makeItem('todo')]);
+  const row = (layout, id) => app.run(`renderItemRow(RowLayouts.${layout}, itemTree.findById('${id}'))`);
+  assert.ok(row('tree', 'cat').includes('data-a="zoom"') && row('tree', 'cat').includes('data-long="open"'));
+  assert.ok(row('tree', 'todo').includes('data-a="open"') && row('tree', 'todo').includes('data-long="zoom"'));
+  assert.ok(row('scoreList', 'todo').includes('data-a="open"') && row('scoreList', 'todo').includes('data-long="open"'));
+});
+test('Abbrechen: stellt den Stand beim Öffnen wieder her, Fertig behält', () => {
+  const app = appWith([makeItem('a', { title: 'Alt' })]);
+  app.click({ a: 'open', id: 'a' });
+  app.fire('input', { target: { dataset: { f: 'title' }, value: 'Neu' } });
+  app.elements['#sub'] = { value: 'Kind', focus() {} };
+  app.click({ a: 'addsub' });
+  assert.deepStrictEqual([app.item('a').title, app.json('itemStore.items.length')], ['Neu', 2]);
+  app.click({ a: 'cancel' });
+  assert.deepStrictEqual([app.item('a').title, app.json('itemStore.items.length'), app.run('uiState.sheetMode')], ['Alt', 1, '']);
+  app.click({ a: 'open', id: 'a' });
+  app.fire('input', { target: { dataset: { f: 'title' }, value: 'Behalten' } });
+  app.click({ a: 'close' });
+  assert.strictEqual(app.item('a').title, 'Behalten');
+});
+test('Alles auf- und zuklappen: wirkt auf den sichtbaren Bereich', () => {
+  const app = appWith([makeItem('p'), makeItem('c', { parentId: 'p' }), makeItem('g', { parentId: 'c' }), makeItem('leaf', { order: 1 })]);
+  const collapsed = () => app.json("['p', 'c', 'leaf'].map(id => itemTree.findById(id).collapsed)");
+  app.click({ a: 'toggleall' });
+  assert.deepStrictEqual(collapsed(), [true, true, false]);
+  app.click({ a: 'toggleall' });
+  assert.deepStrictEqual(collapsed(), [false, false, false]);
+  app.run("uiState.zoomStack = ['c']");
+  app.click({ a: 'toggleall' });
+  assert.deepStrictEqual(collapsed(), [false, true, false]);
+});
+
+// ---------- Listenlogik: Ja/Nein, Pause durch Score, Erledigte ----------
+test('Ja/Nein: Zyklus leer, Ja, Nein, leer; Nein fehlt in der Heute-Liste', () => {
+  const app = appWith([makeItem('b', { trackerType: 'bool', plannedForDate: '2026-11-26' })]);
+  const state = () => app.json("[(itemTree.findById('b').trackerEntries || []).map(entry => entry.value), isCompleted(itemTree.findById('b')), isSkipped(itemTree.findById('b')), todayAgenda.openItems().length]");
+  assert.deepStrictEqual(state()[3], 1);
+  app.click({ a: 'done', id: 'b' });
+  assert.deepStrictEqual(state(), [[true], true, false, 0]);
+  app.click({ a: 'done', id: 'b' });
+  assert.deepStrictEqual(state(), [[false], false, true, 0]);
+  app.click({ a: 'done', id: 'b' });
+  assert.deepStrictEqual(state(), [[], false, false, 1]);
+});
+test('Ja/Nein mit Wiederholung: Erledigung folgt der Antwort', () => {
+  const app = appWith([makeItem('d', { trackerType: 'bool', intervalDays: 1 })]);
+  const dates = () => app.json("itemTree.findById('d').completionDates || []");
+  app.click({ a: 'done', id: 'd' });
+  assert.deepStrictEqual(dates(), ['2026-11-26']);
+  app.click({ a: 'done', id: 'd' });
+  assert.deepStrictEqual(dates(), []);
+  app.click({ a: 'done', id: 'd' });
+  app.click({ a: 'done', id: 'd' });
+  assert.deepStrictEqual(dates(), ['2026-11-26']);
+});
+test('Pause: Intervall-Aufgabe mit Score unter 1 wartet, alles andere nicht', () => {
+  const app = appWith([
+    makeItem('waiting', { intervalDays: 5, completionDates: ['2026-11-25'] }),
+    makeItem('due', { intervalDays: 3, completionDates: ['2026-11-20'] }),
+    makeItem('fresh', { intervalDays: 4 }),
+    makeItem('doneToday', { intervalDays: 4, completionDates: ['2026-11-26'] }),
+    makeItem('daily', { intervalDays: 1, completionDates: ['2026-11-26'] }),
+    makeItem('weekly', { weeklyTarget: 3, completionDates: ['2026-11-26'] }),
+    makeItem('child', { parentId: 'waiting' }),
+    makeItem('dated', { intervalDays: 5, completionDates: ['2026-11-25'], postponedUntil: '2026-12-01' }),
+  ]);
+  const ids = ['waiting', 'due', 'fresh', 'doneToday', 'daily', 'weekly', 'child', 'dated'];
+  assert.deepStrictEqual(ids.map(id => app.run(`pauseRules.pauseOf(itemTree.findById('${id}'))`)), ['wait', '', '', '', '', '', 'inh', 'own']);
+});
+test('Pause: wartende Items sind nur mit "Pausierte anzeigen" sichtbar', () => {
+  const app = appWith([makeItem('waiting', { intervalDays: 5, completionDates: ['2026-11-25'] }), makeItem('plain', { order: 1 })]);
+  const list = { innerHTML: '' };
+  app.elements['#list'] = list;
+  const shownIds = () => [...list.innerHTML.matchAll(/data-a="open" data-id="([^"]+)"/g)].map(match => match[1]);
+  app.run('renderApp()');
+  assert.deepStrictEqual(shownIds(), ['plain']);
+  app.click({ a: 'fp' });
+  assert.deepStrictEqual(shownIds(), ['waiting', 'plain']);
+});
+test('Erledigte: bleiben in der Ansicht stehen, sinken beim Wechsel nach unten', () => {
+  const app = appWith([makeItem('a'), makeItem('b', { order: 1 }), makeItem('c', { order: 2 })]);
+  const list = { innerHTML: '' };
+  app.elements['#list'] = list;
+  const rows = () => [...list.innerHTML.matchAll(/class="row( done)?" data-a="open" data-id="([^"]+)"/g)].map(match => `${match[2]}${match[1] ? '*' : ''}`);
+  app.run('renderApp()');
+  app.click({ a: 'done', id: 'b' });
+  assert.deepStrictEqual(rows(), ['a', 'b*', 'c']);
+  app.click({ a: 'view', id: 'prio' });
+  app.click({ a: 'view', id: 'tree' });
+  assert.deepStrictEqual(rows(), ['a', 'c']);
+  app.click({ a: 'fd' });
+  assert.deepStrictEqual(rows(), ['a', 'c', 'b*']);
+});
+test('Heute-Liste: abgehakte und mit Nein beantwortete Items bleiben an ihrem Platz', () => {
+  const app = appWith([
+    makeItem('a', { intervalDays: 1, completionDates: ['2026-11-25'] }),
+    makeItem('b', { order: 1, trackerType: 'bool', intervalDays: 1, completionDates: ['2026-11-25'] }),
+    makeItem('c', { order: 2, intervalDays: 1, completionDates: ['2026-11-25'] }),
+  ]);
+  const panel = { innerHTML: '' };
+  app.elements['#pn'] = panel;
+  const rows = () => [...panel.innerHTML.matchAll(/class="row([^"]*)" data-a="open" data-id="([^"]+)"/g)].map(match => `${match[2]}${match[1].trim() ? ':' + match[1].trim() : ''}`);
+  app.click({ a: 'todo' });
+  assert.deepStrictEqual(rows(), ['a', 'b', 'c']);
+  app.click({ a: 'done', id: 'a' });
+  app.click({ a: 'done', id: 'b' });
+  app.click({ a: 'done', id: 'b' });
+  assert.deepStrictEqual(rows(), ['a:done', 'b:skipped', 'c']);
+  app.click({ a: 'close' });
+  app.click({ a: 'todo' });
+  assert.deepStrictEqual(rows(), ['c', 'a:done']);
+});
+
+// ---------- Überspringen ("heute nicht") ----------
+test('Überspringen: Aufgabe läuft offen, erledigt, übersprungen, offen und bleibt dauerhaft übersprungen', () => {
+  const app = appWith([makeItem('t')]);
+  const state = () => app.json("[isCompleted(itemTree.findById('t')), isSkipped(itemTree.findById('t'))]");
+  app.click({ a: 'done', id: 't' });
+  assert.deepStrictEqual(state(), [true, false]);
+  app.click({ a: 'done', id: 't' });
+  assert.deepStrictEqual(state(), [false, true]);
+  app.setNow('2026-12-10T10:00:00');
+  assert.deepStrictEqual(state(), [false, true]);
+  app.click({ a: 'done', id: 't' });
+  assert.deepStrictEqual(state(), [false, false]);
+});
+test('Überspringen: Wiederholungen nur für heute, übersprungene fehlen in der Heute-Liste', () => {
+  const app = appWith([
+    makeItem('today', { intervalDays: 1, skippedOn: '2026-11-26' }),
+    makeItem('yesterday', { order: 1, intervalDays: 1, skippedOn: '2026-11-25' }),
+    makeItem('once', { order: 2, skippedOn: '2026-11-20', plannedForDate: '2026-11-26' }),
+  ]);
+  const skipped = ['today', 'yesterday', 'once'].map(id => app.run(`isSkipped(itemTree.findById('${id}'))`));
+  assert.deepStrictEqual(skipped, [true, false, true]);
+  assert.deepStrictEqual(app.json('todayAgenda.openItems().map(item => item.id)'), ['yesterday']);
+});
+test('Überspringen: Wiederholung wechselt offen, erledigt, übersprungen und räumt die Erledigung ab', () => {
+  const app = appWith([makeItem('r', { intervalDays: 2, completionDates: ['2026-11-20'] })]);
+  const state = () => app.json("[itemTree.findById('r').completionDates, itemTree.findById('r').skippedOn]");
+  app.click({ a: 'done', id: 'r' });
+  assert.deepStrictEqual(state(), [['2026-11-20', '2026-11-26'], '']);
+  app.click({ a: 'done', id: 'r' });
+  assert.deepStrictEqual(state(), [['2026-11-20'], '2026-11-26']);
+  app.click({ a: 'done', id: 'r' });
+  assert.deepStrictEqual(state(), [['2026-11-20'], '']);
+});
+test('Überspringen: Zahl-Tracker mit Nein, Rückgängig und Eintrag hebt das Überspringen auf', () => {
+  const app = appWith([makeItem('n', { trackerType: 'num', plannedForDate: '2026-11-26' })]);
+  const skipped = () => app.run("isSkipped(itemTree.findById('n'))");
+  app.click({ a: 'qe', id: 'n' });
+  app.click({ a: 'skip' });
+  assert.deepStrictEqual([skipped(), app.json('todayAgenda.openItems().length'), app.run('uiState.quickEntryItemId')], [true, 0, null]);
+  app.click({ a: 'unskip', id: 'n' });
+  assert.deepStrictEqual([skipped(), app.json('todayAgenda.openItems().length')], [false, 1]);
+  app.click({ a: 'skip' });
+  app.run("uiState.quickEntryItemId = 'n'");
+  app.elements['#qv'] = { value: '5' };
+  app.click({ a: 'qsave' });
+  assert.deepStrictEqual([skipped(), app.run("isCompleted(itemTree.findById('n'))")], [false, true]);
+});
+test('Überspringen: übersprungene Items verschwinden wie erledigte und erscheinen mit "Erledigte anzeigen"', () => {
+  const app = appWith([makeItem('a'), makeItem('b', { order: 1, skippedOn: '2026-11-26' })]);
+  const list = { innerHTML: '' };
+  app.elements['#list'] = list;
+  const rows = () => [...list.innerHTML.matchAll(/class="row([^"]*)" data-a="open" data-id="([^"]+)"/g)].map(match => `${match[2]}${match[1].trim() ? ':' + match[1].trim() : ''}`);
+  app.run('renderApp()');
+  assert.deepStrictEqual(rows(), ['a']);
+  app.click({ a: 'fd' });
+  assert.deepStrictEqual(rows(), ['a', 'b:skipped']);
+});
+
+test('Pause: noch nie erledigte Intervall-Aufgabe wartet nicht, auch nicht bei Score unter 1', () => {
+  const app = appWith([makeItem('new', { intervalDays: 4, createdAt: '2026-11-26T08:00:00.000Z' })]);
+  assert.strictEqual(app.run("pauseRules.pauseOf(itemTree.findById('new'))"), '');
+  assert.ok(app.run("scheduleOf(itemTree.findById('new')).pressure()") < 1);
+  const list = { innerHTML: '' };
+  app.elements['#list'] = list;
+  app.run('renderApp()');
+  assert.ok(list.innerHTML.includes('data-id="new"'));
+});
+
+// ---------- Erledigungen, Heute-Regeln ----------
+test('Erledigungen: eigener Abschnitt nur für Wiederholungen, Datum wählen trägt sofort ein', () => {
+  const app = appWith([makeItem('r', { intervalDays: 3, completionDates: ['2026-11-20'] }), makeItem('plain', { order: 1 })]);
+  const sheetHtml = id => { const panel = { innerHTML: '' }; app.elements['#pn'] = panel; app.click({ a: 'open', id }); return panel.innerHTML; };
+  assert.ok(sheetHtml('r').includes('data-id="comp"') && !sheetHtml('r').includes('data-a="addc"'));
+  app.click({ a: 'close' });
+  assert.ok(!sheetHtml('plain').includes('data-id="comp"'));
+  app.click({ a: 'close' });
+  app.click({ a: 'open', id: 'r' });
+  app.fire('change', { target: { dataset: { f: 'completionDate' }, value: '2026-11-24' } });
+  app.fire('change', { target: { dataset: { f: 'completionDate' }, value: '2026-12-30' } });
+  assert.deepStrictEqual(app.json("itemTree.findById('r').completionDates"), ['2026-11-20', '2026-11-24']);
+});
+test('Heute: Postponed gewinnt gegen Fälligkeit, in Ansicht und Liste, mit "Pausierte anzeigen" sichtbar', () => {
+  const app = appWith([
+    makeItem('paused', { dueDate: '2026-11-25', postponedUntil: '2026-12-01' }),
+    makeItem('open', { order: 1, dueDate: '2026-11-25' }),
+  ]);
+  const list = { innerHTML: '' };
+  app.elements['#list'] = list;
+  const shown = () => [...list.innerHTML.matchAll(/data-a="open" data-id="([^"]+)"/g)].map(match => match[1]);
+  app.click({ a: 'view', id: 'day' });
+  assert.deepStrictEqual(shown(), ['open']);
+  assert.deepStrictEqual(app.json('todayAgenda.openItems().map(item => item.id)'), ['open']);
+  app.click({ a: 'fp' });
+  assert.deepStrictEqual(shown(), ['paused', 'open']);
+});
+test('Heute-Liste: Intervall-Aufgaben mit hohem Score erscheinen nicht automatisch', () => {
+  const app = appWith([
+    makeItem('overdueScore', { intervalDays: 3, completionDates: ['2026-11-01'] }),
+    makeItem('withDue', { order: 1, intervalDays: 3, completionDates: ['2026-11-01'], dueDate: '2026-11-26' }),
+  ]);
+  assert.deepStrictEqual(app.json('todayAgenda.openItems().map(item => item.id)'), ['withDue']);
+});
+
+// ---------- Sortieren ----------
+test('Sortieren: Ziel aus den Positionen der Geschwister', () => {
+  const app = appWith([]);
+  const rows = [{ id: 'a', top: 100, height: 40 }, { id: 'b', top: 140, height: 40 }, { id: 'c', top: 180, height: 40 }];
+  const target = y => app.json(`findDropTarget(${JSON.stringify(rows)}, ${y})`);
+  assert.deepStrictEqual(target(50), { referenceId: 'a', placeAfter: false });
+  assert.deepStrictEqual(target(135), { referenceId: 'a', placeAfter: true });
+  assert.deepStrictEqual(target(145), { referenceId: 'b', placeAfter: false });
+  assert.deepStrictEqual(target(500), { referenceId: 'c', placeAfter: true });
+  assert.strictEqual(app.run('findDropTarget([], 10)'), null);
+});
+test('Sortieren: Befehl setzt vor oder hinter ein Geschwister, ausgeblendete bleiben, andere Ebenen werden abgelehnt', () => {
+  const app = appWith([makeItem('a'), makeItem('b', { order: 1 }), makeItem('c', { order: 2 }), makeItem('d', { order: 3 }), makeItem('kid', { parentId: 'a' })]);
+  const order = () => app.json('itemTree.childrenOf(null).map(item => item.id)');
+  assert.strictEqual(app.run("commands.placeNextToSibling('d', 'b', false)"), true);
+  assert.deepStrictEqual(order(), ['a', 'd', 'b', 'c']);
+  app.run("commands.placeNextToSibling('a', 'c', true)");
+  assert.deepStrictEqual(order(), ['d', 'b', 'c', 'a']);
+  assert.strictEqual(app.run("commands.placeNextToSibling('kid', 'b', false)"), false);
+  assert.strictEqual(app.run("commands.placeNextToSibling('b', 'b', false)"), false);
+  assert.deepStrictEqual(app.json("itemTree.childrenOf(null).map(item => item.order)"), [0, 1, 2, 3]);
+});
+test('Sortieren: Modus zeigt Ziehgriffe nur im Baum und lässt sich umschalten', () => {
+  const app = appWith([makeItem('a')]);
+  const html = () => app.run("renderItemRow(RowLayouts.tree, itemTree.findById('a'))");
+  assert.ok(!html().includes('class="dh"'));
+  app.click({ a: 'togglesort' });
+  assert.ok(html().includes('class="dh"'));
+  assert.strictEqual(app.run('uiState.isSortMode'), true);
+  app.click({ a: 'togglesort' });
+  assert.ok(!html().includes('class="dh"'));
+});
+
+// ---------- Rauchtest Darstellung ----------
+test('Darstellung: alle Item-Arten rendern ohne Fehler', () => {
+  const app = appWith([
+    makeItem('task'), makeItem('cat', { kind: 'category' }), makeItem('interval', { intervalDays: 3, completionDates: ['2026-11-20'] }),
+    makeItem('weekly', { weeklyTarget: 3, completionDates: ['2026-11-24'] }), makeItem('num', { trackerType: 'num', trackerTarget: 70, trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 71 }] }),
+    makeItem('enum', { trackerType: 'enum', trackerOptions: 'a, b' }), makeItem('bool', { trackerType: 'bool' }), makeItem('paused', { postponedUntil: '2026-12-01' }),
+    makeItem('child', { parentId: 'task', plannedForDate: '2026-11-26', note: 'Notiz' }),
+  ]);
+  ['task', 'cat', 'interval', 'weekly', 'num', 'enum', 'bool', 'paused', 'child'].forEach(id => {
+    app.run(`uiState.editedItemId = '${id}'; uiState.openSectionsFor = '${id}'; uiState.openSections = {note:1,due:1,rep:1,comp:1,trk:1,post:1,mv:1,sub:1,more:1,typ:1}; uiState.sheetMode = 'item'; renderSheet()`);
+  });
+  ['tree', 'prio', 'day'].forEach(view => app.run(`uiState.editedItemId = null; uiState.sheetMode = ''; uiState.activeView = '${view}'; renderApp()`));
+  assert.ok(app.run('renderTodayPanel()').includes('weekly'));
+});
+
+console.log(`${passed} bestanden, ${failed} fehlgeschlagen`);
+process.exit(failed ? 1 : 0);
