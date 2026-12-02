@@ -1,6 +1,6 @@
 # Requirements: Persönliche Organisations- und Tracking-App
 
-Stand: 29.11.2026 · Code: `app/items.html` · Tests: 70 Funktionstests und 65 Oberflächen-Ausschnitte (Golden Master)
+Stand: 29.11.2026 · Code: `app/items.html`, `app/js/`, `app/styles.css` · Tests: 70 Funktionstests, 65 Oberflächen-Ausschnitte (Golden Master) und Modul-Smoke-Test
 
 Grundlage sind die ursprünglichen Requirements (Kapitelnummern bleiben erhalten), ergänzt um alle im Projekt entschiedenen Änderungen. Neue Punkte sind mit **[neu]** markiert, Abweichungen vom Original mit **[geändert]**.
 

@@ -1,14 +1,38 @@
 // Gemeinsame Test-Umgebung: lädt das Skript der HTML-Datei in eine VM mit Attrappen für DOM und Speicher.
 process.env.TZ = 'Europe/Berlin';
 const fs = require('fs');
+const path = require('path');
 const vm = require('vm');
 
 const RealDate = Date;
 const THURSDAY = '2026-11-26T10:00:00';
 const htmlPath = process.argv[2];
+const moduleFiles = [
+  'js/core/state.js',
+  'js/domain/date.js',
+  'js/domain/tree.js',
+  'js/domain/schedules.js',
+  'js/domain/agenda.js',
+  'js/infrastructure/storage.js',
+  'js/application/commands.js',
+  'js/presentation/tracker-fields.js',
+  'js/presentation/rows.js',
+  'js/application/history.js',
+  'js/presentation/list-views.js',
+  'js/presentation/sheet-view.js',
+  'js/presentation/app-view.js',
+  'js/application/preferences.js',
+  'js/application/actions.js',
+  'js/application/gestures.js',
+  'js/application/events.js',
+  'js/main.js',
+];
 
 function createApp(nowLocalIso = THURSDAY, initialStorage = {}) {
-  const script = fs.readFileSync(htmlPath, 'utf8').match(/<script>([\s\S]*)<\/script>/)[1];
+  const scripts = moduleFiles.map(file => fs.readFileSync(path.resolve(path.dirname(htmlPath), file), 'utf8')
+    .replace(/^import\b[\s\S]*?;\s*$/gm, '')
+    .replace(/^export\s*\{[\s\S]*?\};\s*$/gm, '')
+    .replace(/^export\s+(?=(?:class|function|const|let|var)\s)/gm, ''));
   const storage = new Map(Object.entries(initialStorage));
   const elements = {};
   const handlers = {};
@@ -34,7 +58,7 @@ function createApp(nowLocalIso = THURSDAY, initialStorage = {}) {
     constructor(...args) { if (args.length) super(...args); else super(context.__now); }
     static now() { return context.__now; }
   };
-  vm.runInContext(script, context);
+  vm.runInContext(scripts.join('\n'), context);
   const run = code => vm.runInContext(code, context);
   return {
     context, elements, storage, run,
