@@ -182,8 +182,8 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 
 | ID | Anforderung | Status |
 |---|---|---|
-| 9.1.1 | Zeitverläufe numerischer Werte | offen |
-| 9.1.2 | Durchschnitt, Minimum, Maximum | offen |
+| 9.1.1 | Zeitverläufe numerischer Werte | umgesetzt |
+| 9.1.2 | Durchschnitt, Minimum, Maximum und letzter Messwert für den gewählten Zeitraum | umgesetzt |
 | 9.1.3 | Häufigkeiten bei Auswahl | offen |
 | 9.2.1 | Erledigungshistorie regelmäßiger Aufgaben | teilweise: letzte Erledigungen und Wochenergebnisse im Bearbeiten-Fenster |
 | 9.2.2 | Aktueller Prioritäts-Score | umgesetzt |
@@ -224,4 +224,4 @@ Eingehalten: keine automatische Datenerfassung, keine externen Dienste, kein Meh
 
 ## Backlog
 
-Gefühle und Themen (5), Statistik (9), Erinnerungen (7.1.2 bis 7.2.2), Auswertung des Zielwerts, Import aus Microsoft To Do, Scrollen mit offener Tastatur, eigenes Hosting als PWA und APK (12.4, 12.5), Konzept für Wochenziele bei Score unter 1.
+Gefühle und Themen (5), Häufigkeiten bei Auswahl (9.1.3), Erinnerungen (7.1.2 bis 7.2.2), Auswertung des Zielwerts, Import aus Microsoft To Do, Scrollen mit offener Tastatur, eigenes Hosting als PWA und APK (12.4, 12.5), Konzept für Wochenziele bei Score unter 1.

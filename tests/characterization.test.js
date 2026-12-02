@@ -479,12 +479,17 @@ test('Statistik: Zahlenauswertung nutzt echte Werte und interpoliert Lücken nur
     ],
   })]);
   assert.strictEqual(app.run("periodAverage(itemTree.findById('weight'), '2026-11-24', 3)"), 72);
+  assert.deepStrictEqual(app.json("periodNumericSummary(itemTree.findById('weight'), '2026-11-24', 3)"), {
+    average: 72, minimum: 70, maximum: 74, latest: 74,
+  });
   assert.strictEqual(app.run("dailyNumericValues(itemTree.findById('weight'), '2026-11-24', 3).size"), 2);
   const chart = app.run("renderNumericChart(itemTree.findById('weight'), 7)");
   assert.strictEqual((chart.match(/<circle /g) || []).length, 2);
   const pathData = chart.match(/class="stat-line" d="([^"]+)"/)[1];
   assert.strictEqual((pathData.match(/L/g) || []).length, 2);
-  assert.ok(app.run('renderStatisticsView()').includes('linear interpoliert'));
+  const statistics = app.run('renderStatisticsView()');
+  assert.ok(statistics.includes('linear interpoliert'));
+  assert.ok(statistics.includes('Ø 72 · Min 70 · Max 74 · letzter Wert 74'));
 });
 test('Statistik: Zeitraum und Zahlen-Tracker sind auswählbar', () => {
   const app = appWith([

@@ -83,11 +83,22 @@ function dailyNumericValues(item, startDate, dayCount) {
   return new Map([...byDate].map(([date, values]) => [date, values.reduce((sum, value) => sum + value, 0) / values.length]));
 }
 
-function periodAverage(item, startDate, dayCount) {
+function periodNumericSummary(item, startDate, dayCount) {
   const values = dailyNumericValues(item, startDate, dayCount);
-  const entries = [...values.values()];
-  return entries.length ? entries.reduce((sum, value) => sum + value, 0) / entries.length : null;
+  const entries = [...values.entries()]
+    .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
+    .map(([, value]) => value);
+  if (!entries.length) return null;
+  return {
+    average: entries.reduce((sum, value) => sum + value, 0) / entries.length,
+    minimum: Math.min(...entries),
+    maximum: Math.max(...entries),
+    latest: entries[entries.length - 1],
+  };
 }
+
+const periodAverage = (item, startDate, dayCount) =>
+  periodNumericSummary(item, startDate, dayCount)?.average ?? null;
 
 const shortDate = date => `${date.slice(8)}.${date.slice(5, 7)}.`;
 const displayNumber = value => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(value);
@@ -144,13 +155,13 @@ function renderNumericStatistics(rangeDays) {
   const today = clock.todayIsoDate();
   const currentStart = addDays(1 - rangeDays, today);
   const previousStart = addDays(1 - (2 * rangeDays), today);
-  const currentAverage = periodAverage(selected, currentStart, rangeDays);
-  const previousAverage = periodAverage(selected, previousStart, rangeDays);
-  const delta = currentAverage === null || previousAverage === null ? ''
-    : ` · Veränderung ${currentAverage - previousAverage >= 0 ? '+' : ''}${displayNumber(currentAverage - previousAverage)}`;
-  const comparison = currentAverage === null
+  const current = periodNumericSummary(selected, currentStart, rangeDays);
+  const previous = periodNumericSummary(selected, previousStart, rangeDays);
+  const delta = !current || !previous ? ''
+    : ` · Veränderung ${current.average - previous.average >= 0 ? '+' : ''}${displayNumber(current.average - previous.average)}`;
+  const comparison = !current
     ? 'Keine Messwerte im aktuellen Zeitraum.'
-    : `Ø ${displayNumber(currentAverage)}${previousAverage === null ? ' · kein Vergleichswert im vorherigen Zeitraum' : ` · vorher Ø ${displayNumber(previousAverage)}${delta}`}`;
+    : `Ø ${displayNumber(current.average)} · Min ${displayNumber(current.minimum)} · Max ${displayNumber(current.maximum)} · letzter Wert ${displayNumber(current.latest)}${!previous ? ' · kein Vergleichswert im vorherigen Zeitraum' : ` · vorher Ø ${displayNumber(previous.average)}${delta}`}`;
   const options = trackers.map(item => `<option value="${escapeHtml(item.id)}"${item.id === selected.id ? ' selected' : ''}>${escapeHtml(item.title)}</option>`).join('');
   return `<section class="stat-section"><h2>Zahlenwerte</h2><label>Tracker<select id="statistics-tracker">${options}</select></label><p class="stat-summary">${comparison}</p>${renderNumericChart(selected, rangeDays)}<small>Kurvenlücken zwischen Messwerten sind linear interpoliert. Kennzahlen verwenden ausschließlich erfasste Werte.</small></section>`;
 }
@@ -163,5 +174,5 @@ function renderStatisticsView() {
 
 export {
   STATISTICS_RANGES, fulfilledRecordOn, renderDailyHistory, numericTrackers,
-  dailyNumericValues, periodAverage, renderNumericChart, renderNumericStatistics, renderStatisticsView,
+  dailyNumericValues, periodNumericSummary, periodAverage, renderNumericChart, renderNumericStatistics, renderStatisticsView,
 };
