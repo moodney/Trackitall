@@ -84,7 +84,14 @@ const rowCells = {
   pauseLabel: ctx => (ctx.postponement ? renderBadge('pausiert') : ''),
   sun: ctx => renderSunButton(ctx.item),
   sortHandle: () => (uiState.isSortMode ? '<span class="dh" aria-label="Zum Sortieren ziehen">☰</span>' : ''),
-  reason: ctx => renderBadge(describeTodayReason(ctx.item), ctx.item.dueDate && ctx.item.dueDate < clock.todayIsoDate() ? 'od' : ''),
+  reason: ctx => {
+    const reason = describeTodayReason(ctx.item);
+    const classes = [
+      ctx.item.dueDate && ctx.item.dueDate < clock.todayIsoDate() ? 'od' : '',
+      reason === '\u2600\ufe0e' ? 'today' : '',
+    ].filter(Boolean).join(' ');
+    return renderBadge(reason, classes);
+  },
 };
 
 const standardRowClasses = ctx =>

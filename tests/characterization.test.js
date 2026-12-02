@@ -480,6 +480,11 @@ test('Heute-Liste: abgehakte und mit Nein beantwortete Items bleiben an ihrem Pl
   app.click({ a: 'todo' });
   assert.deepStrictEqual(rows(), ['c', 'a:done']);
 });
+test('Heute-Liste: Heute-Markierung wird gelb hervorgehoben', () => {
+  const app = appWith([makeItem('today', { plannedForDate: '2026-11-26' })]);
+  const html = app.run('renderTodayPanel()');
+  assert.ok(html.includes('class="bd today">☀︎</span>'));
+});
 
 // ---------- Überspringen ("heute nicht") ----------
 test('Überspringen: Aufgabe läuft offen, erledigt, übersprungen, offen und bleibt dauerhaft übersprungen', () => {
