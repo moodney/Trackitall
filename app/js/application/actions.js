@@ -115,7 +115,7 @@ const actionHandlers = {
     return Refresh.FULL;
   },
   'statistics-mode': ({ id }) => {
-    if (!['tasks', 'numbers'].includes(id)) return Refresh.NONE;
+    if (!['tasks', 'tracking'].includes(id)) return Refresh.NONE;
     uiState.statisticsMode = id;
     return Refresh.FULL;
   },

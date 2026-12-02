@@ -25,6 +25,7 @@ input,select,textarea{width:100%;background:var(--sf);border:1px solid var(--ln)
 .done .ck{background:var(--ac);border-color:var(--ac)}
 .tt{flex:1;padding:8px 0;word-break:break-word;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #pk{padding:0 0 10px}
+#filters[hidden]{display:none}
 #pk .in{max-width:640px;margin:0 auto;display:flex;gap:6px}
 .done .tt{text-decoration:line-through;color:var(--mu)}
 .post .tt{color:var(--mu);font-style:italic}

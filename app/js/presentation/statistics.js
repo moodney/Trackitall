@@ -69,6 +69,7 @@ function renderDailyHistory() {
 }
 
 const numericTrackers = () => itemStore.items.filter(item => item.trackerType === 'num');
+const trackedItems = () => itemStore.items.filter(item => !isCategory(item) && item.trackerType);
 
 function dailyNumericValues(item, startDate, dayCount) {
   const byDate = new Map();
@@ -161,12 +162,7 @@ function renderNumericChart(item, rangeDays) {
   return `<svg class="stat-chart" viewBox="0 0 376 180" role="img" aria-label="Messwerte von ${start} bis ${today}"><path class="stat-grid" d="${gridLines}"/><path class="stat-line" d="${path}"/>${dots}${labels}${axisLabels}</svg>`;
 }
 
-function renderNumericStatistics(rangeDays) {
-  const trackers = numericTrackers();
-  if (!trackers.length) return '<section class="stat-section"><h2>Zahlenwerte</h2><p class="em">Noch keine Zahlen-Tracker vorhanden.</p></section>';
-
-  const selected = trackers.find(item => item.id === uiState.statisticsTrackerId) || trackers[0];
-  uiState.statisticsTrackerId = selected.id;
+function renderNumericStatistics(selected, rangeDays) {
   const today = clock.todayIsoDate();
   const currentStart = addDays(1 - rangeDays, today);
   const previousStart = addDays(1 - (2 * rangeDays), today);
@@ -175,28 +171,63 @@ function renderNumericStatistics(rangeDays) {
   const delta = !current || !previous ? ''
     : ` · Veränderung ${current.average - previous.average >= 0 ? '+' : ''}${displayNumber(current.average - previous.average)}`;
   const comparison = !current
-    ? 'Keine Messwerte im aktuellen Zeitraum.'
+    ? 'Keine Zahlenwerte in diesem Zeitraum.'
     : `Ø ${displayNumber(current.average)} · Min ${displayNumber(current.minimum)} · Max ${displayNumber(current.maximum)} · letzter Wert ${displayNumber(current.latest)}${!previous ? ' · kein Vergleichswert im vorherigen Zeitraum' : ` · vorher Ø ${displayNumber(previous.average)}${delta}`}`;
-  const options = trackers.map(item => `<option value="${escapeHtml(item.id)}"${item.id === selected.id ? ' selected' : ''}>${escapeHtml(item.title)}</option>`).join('');
-  return `<section class="stat-section"><h2>Zahlenwerte</h2><label>Tracker<select id="statistics-tracker">${options}</select></label><p class="stat-summary">${comparison}</p>${renderNumericChart(selected, rangeDays)}<small>Kurvenlücken zwischen Messwerten sind linear interpoliert. Kennzahlen verwenden ausschließlich erfasste Werte.</small></section>`;
+  return `<p class="stat-summary">${comparison}</p>${renderNumericChart(selected, rangeDays)}<small>Kurvenlücken zwischen Messwerten sind linear interpoliert. Kennzahlen verwenden ausschließlich erfasste Werte.</small>`;
+}
+
+function renderTrackedHistory(item) {
+  const groupedEntries = new Map();
+  for (const entry of item.trackerEntries || []) {
+    const date = isoDateOfTimestamp(entry.timestamp);
+    if (date > clock.todayIsoDate()) continue;
+    if (!groupedEntries.has(date)) groupedEntries.set(date, []);
+    groupedEntries.get(date).push(entry);
+  }
+  const dates = [...groupedEntries.keys()].sort((first, second) => second.localeCompare(first));
+  if (!dates.length) return '<p class="em">Für diesen Tracker gibt es noch keine Einträge.</p>';
+  return dates.map(date => {
+    const values = groupedEntries.get(date)
+      .sort((first, second) => first.timestamp.localeCompare(second.timestamp))
+      .map(entry => {
+        const value = entry.value === true ? 'Ja' : entry.value === false ? 'Nein' : String(entry.value);
+        return renderBadge(escapeHtml(value), 'stat-value');
+      }).join('');
+    return `<section class="stat-day"><h3>${dayHeading(date, clock.todayIsoDate())} <small>${date}</small></h3><span class="stat-values">${values}</span></section>`;
+  }).join('');
+}
+
+function renderTrackingStatistics(rangeDays) {
+  const trackers = trackedItems();
+  if (!trackers.length) return '<section class="stat-section"><h2>Tracking</h2><p class="em">Noch keine Tracking-Items vorhanden.</p></section>';
+  const selected = trackers.find(item => item.id === uiState.statisticsTrackerId) || trackers[0];
+  uiState.statisticsTrackerId = selected.id;
+  const options = trackers.map(item =>
+    `<option value="${escapeHtml(item.id)}"${item.id === selected.id ? ' selected' : ''}>${escapeHtml(item.title)} · ${item.trackerType === 'num' ? 'Zahl' : item.trackerType === 'bool' ? 'Ja/Nein' : item.trackerType === 'enum' ? 'Auswahl' : 'Text'}</option>`).join('');
+  const rangeControls = selected.trackerType === 'num'
+    ? `<div class="stat-controls"><b>Zeitraum</b><div class="ln">${STATISTICS_RANGES.map(days => `<button class="bt${days === rangeDays ? ' p' : ''}" data-a="statistics-range" data-id="${days}">${days} Tage</button>`).join('')}</div></div>`
+    : '';
+  const history = selected.trackerType === 'num'
+    ? renderNumericStatistics(selected, rangeDays)
+    : renderTrackedHistory(selected);
+  return `<section class="stat-section"><h2>Tracking</h2><label>Tracker<select id="statistics-tracker">${options}</select></label>${rangeControls}<h3>${escapeHtml(selected.title)}</h3>${history}</section>`;
 }
 
 function renderStatisticsView() {
-  const mode = uiState.statisticsMode === 'numbers' ? 'numbers' : 'tasks';
+  const mode = uiState.statisticsMode === 'tracking' ? 'tracking' : 'tasks';
   const modeButtons = [
     ['tasks', 'Tasks'],
-    ['numbers', 'Zahlenwerte'],
+    ['tracking', 'Tracking'],
   ].map(([id, label]) => `<button class="bt${mode === id ? ' p' : ''}" data-a="statistics-mode" data-id="${id}" aria-pressed="${mode === id}">${label}</button>`).join('');
   const selector = `<div class="stat-modes" role="group" aria-label="Statistik auswählen">${modeButtons}</div>`;
   if (mode === 'tasks') {
     return `${selector}<section class="stat-section"><h2>Tasks · erledigt und erfasst</h2>${renderDailyHistory()}</section>`;
   }
-  const rangeDays = selectedRange();
-  const rangeButtons = STATISTICS_RANGES.map(days => `<button class="bt${days === rangeDays ? ' p' : ''}" data-a="statistics-range" data-id="${days}">${days} Tage</button>`).join('');
-  return `${selector}<div class="stat-controls"><b>Zeitraum</b><div class="ln">${rangeButtons}</div></div>${renderNumericStatistics(rangeDays)}`;
+  return `${selector}${renderTrackingStatistics(selectedRange())}`;
 }
 
 export {
   STATISTICS_RANGES, fulfilledRecordOn, renderDailyHistory, numericTrackers,
-  dailyNumericValues, periodNumericSummary, periodAverage, renderNumericChart, renderNumericStatistics, renderStatisticsView,
+  trackedItems, dailyNumericValues, periodNumericSummary, periodAverage, renderNumericChart,
+  renderNumericStatistics, renderTrackedHistory, renderTrackingStatistics, renderStatisticsView,
 };

@@ -272,7 +272,7 @@ test('Aktion rme: historischen Tracking-Wert und verwaiste Erledigung löschen',
   assert.deepStrictEqual(app.item('n').trackerEntries.map(entry => entry.timestamp), ['2026-11-26T08:00:00.000Z']);
   assert.deepStrictEqual(app.item('n').completionDates, ['2026-11-26']);
   assert.ok(!app.run('renderDailyHistory()').includes('2026-11-24'));
-  app.run("uiState.statisticsMode = 'numbers'");
+  app.run("uiState.statisticsMode = 'tracking'");
   const chart = app.run("renderNumericChart(itemTree.findById('n'), 30)");
   assert.strictEqual((chart.match(/<circle class="stat-dot"/g) || []).length, 1);
   assert.ok(!chart.includes('2026-11-24'));
@@ -300,7 +300,7 @@ test('Zahleneinträge: historische Werte in Erledigungen bearbeiten und Statisti
   assert.strictEqual(app.run('isoDateOfTimestamp(itemTree.findById("n").trackerEntries.find(entry => entry.value === 72.5).timestamp)'), '2026-11-25');
   app.click({ a: 'rme', id: 'n', t: editedTimestamp });
   assert.ok(!app.run('renderDailyHistory()').includes('72,5'));
-  app.run("uiState.statisticsMode = 'numbers'");
+  app.run("uiState.statisticsMode = 'tracking'");
   const chart = app.run("renderNumericChart(itemTree.findById('n'), 30)");
   assert.strictEqual((chart.match(/<circle class="stat-dot"/g) || []).length, 1);
 });
@@ -508,8 +508,8 @@ test('Statistik: Tagesverlauf zeigt nur aktuell erfüllte Items und positive Ant
   app.click({ a: 'done', id: 'one-undone' });
   app.run('uiState.statisticsRangeDays = 7');
   const html = app.run('renderStatisticsView()');
-  assert.ok(html.includes('data-a="statistics-mode" data-id="tasks"') && html.includes('data-id="numbers"'));
-  assert.ok(html.includes('Tasks · erledigt und erfasst') && !html.includes('Zahlenwerte</h2>'));
+  assert.ok(html.includes('data-a="statistics-mode" data-id="tasks"') && html.includes('data-id="tracking"'));
+  assert.ok(html.includes('Tasks · erledigt und erfasst') && !html.includes('id="statistics-tracker"'));
   assert.ok(html.includes('Heute') && html.includes('Gestern'));
   assert.ok(html.includes('Erledigte Aufgabe') && !html.includes('Zurückgenommene Aufgabe'));
   assert.ok(html.includes('Wiederholung') && html.includes('Zahl') && html.includes('42'));
@@ -536,7 +536,7 @@ test('Statistik: Zahlenauswertung nutzt echte Werte und interpoliert Lücken nur
   assert.ok(axisNumbers.length >= 2 && axisNumbers.every(label => /^-?\d+$/.test(label)));
   const pathData = chart.match(/class="stat-line" d="([^"]+)"/)[1];
   assert.strictEqual((pathData.match(/L/g) || []).length, 2);
-  app.run("uiState.statisticsMode = 'numbers'");
+  app.run("uiState.statisticsMode = 'tracking'");
   const statistics = app.run('renderStatisticsView()');
   assert.ok(statistics.includes('linear interpoliert'));
   assert.ok(statistics.includes('Ø 72 · Min 70 · Max 74 · letzter Wert 74'));
@@ -548,11 +548,18 @@ test('Statistik: Zeitraum und Zahlen-Tracker sind auswählbar', () => {
       { timestamp: '2026-11-26T08:00:00.000Z', value: 20 },
     ] }),
     makeItem('second', { title: 'Zweiter Wert', order: 1, trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 20 }] }),
+    makeItem('yesno', { title: 'Wasser', order: 2, trackerType: 'bool', trackerEntries: [
+      { timestamp: '2026-11-25T08:00:00.000Z', value: true },
+      { timestamp: '2026-11-26T08:00:00.000Z', value: false },
+    ] }),
+    makeItem('mood', { title: 'Stimmung', order: 3, trackerType: 'enum', trackerEntries: [
+      { timestamp: '2026-11-26T09:00:00.000Z', value: 'Gut' },
+    ] }),
   ]);
   app.click({ a: 'view', id: 'history' });
   assert.strictEqual(app.run('uiState.statisticsMode'), 'tasks');
-  app.click({ a: 'statistics-mode', id: 'numbers' });
-  assert.strictEqual(app.run('uiState.statisticsMode'), 'numbers');
+  app.click({ a: 'statistics-mode', id: 'tracking' });
+  assert.strictEqual(app.run('uiState.statisticsMode'), 'tracking');
   app.click({ a: 'statistics-range', id: '7' });
   assert.strictEqual(app.run('uiState.statisticsRangeDays'), 7);
   const stats = app.run('renderStatisticsView()');
@@ -560,8 +567,21 @@ test('Statistik: Zeitraum und Zahlen-Tracker sind auswählbar', () => {
   app.fire('change', { target: { id: 'statistics-tracker', value: 'second' } });
   assert.strictEqual(app.run('uiState.statisticsTrackerId'), 'second');
   assert.ok(app.run('renderStatisticsView()').includes('Zweiter Wert'));
+  app.fire('change', { target: { id: 'statistics-tracker', value: 'yesno' } });
+  const yesNoHistory = app.run('renderStatisticsView()');
+  assert.ok(yesNoHistory.includes('Tracking') && yesNoHistory.includes('Ja') && yesNoHistory.includes('Nein'));
+  app.fire('change', { target: { id: 'statistics-tracker', value: 'mood' } });
+  assert.ok(app.run('renderStatisticsView()').includes('Gut'));
   app.click({ a: 'statistics-mode', id: 'tasks' });
   assert.ok(app.run('renderStatisticsView()').includes('Tasks · erledigt und erfasst'));
+});
+test('Statistik: Filter und Hinzufügen-Leiste sind ausgeblendet', () => {
+  const app = appWith([]);
+  app.elements['#filters'] = {};
+  app.elements['#pk'] = {};
+  app.run("uiState.activeView = 'history'; renderTabHighlights()");
+  assert.strictEqual(app.elements['#filters'].hidden, true);
+  assert.strictEqual(app.elements['#pk'].hidden, true);
 });
 
 // ---------- Bearbeiten-Fenster ----------

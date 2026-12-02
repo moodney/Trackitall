@@ -14,7 +14,9 @@ function expandableItemsInScope() {
 
 function renderTabHighlights() {
   const expandableItems = expandableItemsInScope();
-  $('#filters').hidden = uiState.activeView === 'history';
+  const isStatisticsView = uiState.activeView === 'history';
+  $('#filters').hidden = isStatisticsView;
+  $('#pk').hidden = isStatisticsView;
   const expandAllButton = $('#xa');
   expandAllButton.hidden = uiState.activeView !== 'tree' || expandableItems.length === 0;
   expandAllButton.textContent = expandableItems.some(item => item.collapsed) ? 'Alle auf' : 'Alle zu';

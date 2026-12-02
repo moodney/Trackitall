@@ -170,7 +170,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 8.4.2 | **[neu]** Score: flache Liste der Intervall-Aufgaben (über 1 Tag) und Wochenziele, nach Score oder Druck sortiert | umgesetzt |
 | 8.4.3 | **[neu]** ☀ Heute: ☀ markierte, heute fällige und überfällige offene Items in Baumreihenfolge, mit Fortschritt „x von y erledigt"; Pausierte nur mit Schalter | umgesetzt |
 | 8.4.4 | **[neu]** ⚑-Liste siehe 7.3 | umgesetzt |
-| 8.4.5 | Statistik: zwischen Task-Verlauf und Zahlenwerten umschalten | umgesetzt |
+| 8.4.5 | Statistik: zwischen Tasks und Tracking umschalten; Filter und Hinzufügen-Leiste sind ausgeblendet; Tracker-Verläufe zeigen Zahlen-Graphen oder Ja/Nein-, Text- und Auswahlwerte | umgesetzt |
 
 ### 8.5 Anzeige-Reihenfolge
 
