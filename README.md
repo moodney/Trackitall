@@ -4,6 +4,7 @@ Persönliche Organisations- und Tracking-App als einzelne HTML-Datei (Web-App f�
 
 ```
 app/items.html                Die App (eine Datei, keine Abhängigkeiten)
+index.html                    GitHub-Pages-Einstieg mit Weiterleitung zur App
 docs/requirements.md          Requirements mit Status (Quelle der Wahrheit für das Was)
 tests/                        Tests in Node, laufen ohne Browser
 ```
