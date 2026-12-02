@@ -1,7 +1,7 @@
 /* ==================== APPLICATION: Befehle (Commands) ====================
    Alle Änderungen an Items laufen hier durch. Die Befehle kennen kein DOM. */
 import { createId, itemStore } from '../core/state.js';
-import { addDays, clock, isoDateOfTimestamp } from '../domain/date.js';
+import { addDays, clock, isoDateOfTimestamp, toIsoDate } from '../domain/date.js';
 import { itemTree, ItemKind } from '../domain/tree.js';
 import {
   completionDatesOf, hasQuickEntryTracker, isPlainTask, latestBooleanAnswerToday, scheduleOf,
@@ -312,6 +312,33 @@ class ItemCommands {
       : remainingEntriesOnDate.length > 0;
     if (scheduleOf(item).isRecurring && (hasQuickEntryTracker(item) || item.trackerType === 'bool') && !stillCompleted) {
       item.completionDates = completionDatesOf(item).filter(date => date !== entryDate);
+    }
+    this.commit(item);
+    return true;
+  }
+  updateNumericEntry(id, timestamp, rawValue, rawDate) {
+    const item = this.find(id);
+    if (!item || item.trackerType !== 'num') return false;
+    const entry = (item.trackerEntries || []).find(candidate => candidate.timestamp === timestamp);
+    if (!entry) return false;
+    const parsed = parseEntryValue('num', rawValue);
+    if (!parsed.valid || !/^\d{4}-\d{2}-\d{2}$/.test(rawDate) || rawDate > this.clock.todayIsoDate()) return false;
+    const newDate = new Date(`${rawDate}T12:00:00`);
+    if (Number.isNaN(newDate.getTime()) || toIsoDate(newDate) !== rawDate) return false;
+    const oldDate = isoDateOfTimestamp(entry.timestamp);
+    const oldTimestamp = new Date(entry.timestamp);
+    newDate.setHours(oldTimestamp.getHours(), oldTimestamp.getMinutes(), oldTimestamp.getSeconds(), oldTimestamp.getMilliseconds());
+    const newTimestamp = newDate.toISOString();
+    if ((item.trackerEntries || []).some(candidate => candidate !== entry && candidate.timestamp === newTimestamp)) return false;
+
+    entry.value = parsed.value;
+    entry.timestamp = newTimestamp;
+    if (scheduleOf(item).isRecurring) {
+      const remainingOnOldDate = item.trackerEntries.some(candidate =>
+        candidate !== entry && isoDateOfTimestamp(candidate.timestamp) === oldDate);
+      const dates = completionDatesOf(item).filter(date => date !== oldDate || remainingOnOldDate);
+      if (!dates.includes(rawDate)) dates.push(rawDate);
+      item.completionDates = dates;
     }
     this.commit(item);
     return true;

@@ -277,6 +277,33 @@ test('Aktion rme: historischen Tracking-Wert und verwaiste Erledigung löschen',
   assert.strictEqual((chart.match(/<circle class="stat-dot"/g) || []).length, 1);
   assert.ok(!chart.includes('2026-11-24'));
 });
+test('Zahleneinträge: historische Werte in Erledigungen bearbeiten und Statistik aktualisieren', () => {
+  const app = appWith([makeItem('n', {
+    trackerType: 'num', intervalDays: 1, completionDates: ['2026-11-24', '2026-11-26'],
+    trackerEntries: [
+      { timestamp: '2026-11-24T08:00:00.000Z', value: 70 },
+      { timestamp: '2026-11-26T08:00:00.000Z', value: 74 },
+    ],
+  })]);
+  const oldTimestamp = '2026-11-24T08:00:00.000Z';
+  app.run("uiState.editedItemId = 'n'; uiState.sheetMode = 'item'; uiState.openSectionsFor = 'n'; uiState.openSections = { comp: true }");
+  const sheet = app.run('renderItemSheet(itemTree.findById("n"))');
+  assert.ok(sheet.includes('Vergangene Zahlenwerte') && sheet.includes('data-a="numeric-entry-save"') && sheet.includes('numeric-date-0') && sheet.includes('numeric-value-0'));
+  assert.ok(!sheet.includes('data-a="rmc"'));
+  assert.strictEqual(app.run("ItemSheetSections.find(section => section.key === 'comp').appliesTo({ trackerType: 'num' })"), true);
+  app.elements['#numeric-value-0'] = { value: '72.5' };
+  app.elements['#numeric-date-0'] = { value: '2026-11-25' };
+  app.click({ a: 'numeric-entry-save', id: 'n', index: '0', t: oldTimestamp });
+  assert.strictEqual(app.item('n').trackerEntries.find(entry => entry.timestamp !== '2026-11-26T08:00:00.000Z').value, 72.5);
+  assert.deepStrictEqual(app.item('n').completionDates, ['2026-11-26', '2026-11-25']);
+  const editedTimestamp = app.item('n').trackerEntries.find(entry => entry.value === 72.5).timestamp;
+  assert.strictEqual(app.run('isoDateOfTimestamp(itemTree.findById("n").trackerEntries.find(entry => entry.value === 72.5).timestamp)'), '2026-11-25');
+  app.click({ a: 'rme', id: 'n', t: editedTimestamp });
+  assert.ok(!app.run('renderDailyHistory()').includes('72,5'));
+  app.run("uiState.statisticsMode = 'numbers'");
+  const chart = app.run("renderNumericChart(itemTree.findById('n'), 30)");
+  assert.strictEqual((chart.match(/<circle class="stat-dot"/g) || []).length, 1);
+});
 test('Aktion settype: Kategorie setzt Aufgabenfelder zurück', () => {
   const app = appWith([makeItem('x', { dueDate: '2026-11-30', plannedForDate: '2026-11-26', intervalDays: 2, weeklyTarget: 0, trackerType: 'num', completed: true })]);
   app.run("uiState.editedItemId = 'x'");

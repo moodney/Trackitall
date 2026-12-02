@@ -227,7 +227,13 @@ const actionHandlers = {
   pp: withItem(({ item, dataset }) => { commands.postponeByDays(item.id, Number(dataset.d)); return Refresh.FULL; }),
   unpost: withItem(({ item }) => { commands.setPostponeUntil(item.id, ''); return Refresh.FULL; }),
   adde: withItem(({ item }) => (commands.recordEntry(item.id, $('#ev').value) ? Refresh.FULL : Refresh.NONE)),
-  rme: withItem(({ item, dataset }) => { commands.removeEntry(item.id, dataset.t); return Refresh.FULL; }),
+  rme: withItem(({ item, dataset }) => (commands.removeEntry(item.id, dataset.t) ? Refresh.FULL : Refresh.NONE)),
+  'numeric-entry-save': ({ id, dataset }) => {
+    const dateInput = $(`#numeric-date-${dataset.index}`);
+    const valueInput = $(`#numeric-value-${dataset.index}`);
+    return dateInput && valueInput && commands.updateNumericEntry(id, dataset.t, valueInput.value, dateInput.value)
+      ? Refresh.FULL : Refresh.NONE;
+  },
   wdt: withItem(({ item, dataset }) => (commands.toggleCompletionOn(item.id, dataset.d) ? Refresh.FULL : Refresh.NONE)),
   rmc: withItem(({ item, dataset }) => { commands.removeCompletion(item.id, dataset.d); return Refresh.FULL; }),
 
@@ -267,7 +273,7 @@ const onFieldEvent = editors => event => {
   const field = event.target.dataset && event.target.dataset.f;
   const editor = field && editors[field];
   if (!editor || !uiState.editedItemId) return;
-  applyRefresh(editor(uiState.editedItemId, event.target.value) || Refresh.NONE);
+  applyRefresh(editor(uiState.editedItemId, event.target.value, event.target.dataset) || Refresh.NONE);
 };
 
 export {

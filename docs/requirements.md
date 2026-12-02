@@ -86,7 +86,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 4.2.1 | Einträge werden zeitlich gespeichert | umgesetzt |
 | 4.2.2 | Einträge jederzeit möglich | umgesetzt |
 | 4.2.3 | Jeder Eintrag hat einen Zeitstempel | umgesetzt |
-| 4.2.4 | Numerische Werte werden vollständig historisiert; beim Löschen des letzten Werts eines Tages entfällt auch dessen Tracking-Erledigung | umgesetzt |
+| 4.2.4 | Numerische Werte werden vollständig historisiert; vergangene Werte sind im Bearbeiten-Fenster unter Erledigungen bearbeit- und löschbar, beim Löschen des letzten Werts eines Tages entfällt auch dessen Tracking-Erledigung | umgesetzt |
 | 4.2.5 | Tracking-Daten sind exportierbar (CSV als kopierbarer Text) | umgesetzt |
 | 4.3 | **[neu]** Direkteingabe ohne Bearbeiten-Fenster: Zahl, Text und Auswahl über „+" in der Zeile und in der ⚑-Liste. Ein Eintrag von heute zählt als erledigt, heutige Einträge sind löschbar (die Erledigung wird dabei zurückgenommen) | umgesetzt |
 | 4.4 | **[neu]** Ja/Nein pro Tag: leer → Ja → Nein → leer; jede Antwort ersetzt die von heute. Ja und Nein schreiben einen Eintrag. Nein zählt als übersprungen. Fragt jeden Tag neu | umgesetzt |

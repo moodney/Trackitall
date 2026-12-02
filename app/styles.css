@@ -48,6 +48,9 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mu)}
 .ln{display:flex;gap:6px}.ln>*{flex:1}.ln input{flex:2}
 small{color:var(--mu)}
 .cl{display:flex;flex-direction:column;gap:6px}
+.numeric-history-entry{display:flex;align-items:flex-end;gap:6px}
+.numeric-history-entry label{flex:1;min-width:0}
+.numeric-history-entry .ln .bt{flex:1}
 .ck.qe{color:var(--tx);border-color:var(--ac);font-size:18px}
 .sn{width:34px;height:36px;border:0;background:none;color:var(--mu);opacity:.45;font-size:19px;flex:none;padding:0}
 .sn.on{color:var(--or);opacity:1}

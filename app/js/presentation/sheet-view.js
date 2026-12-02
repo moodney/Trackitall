@@ -1,7 +1,7 @@
 /* ==================== PRESENTATION: Bearbeiten-Fenster ====================
    Das Fenster besteht aus Abschnitten. Jeder Abschnitt hat Titel, Zusammenfassung und Inhalt. */
 import { $, escapeHtml, itemStore, uiState } from '../core/state.js';
-import { addDays, clock, formatTimestamp } from '../domain/date.js';
+import { addDays, clock, formatTimestamp, isoDateOfTimestamp } from '../domain/date.js';
 import { itemTree, Postponement, isCategory } from '../domain/tree.js';
 import {
   completionDatesOf, countCompletionsInWeek, lastCompletionDateOf, scheduleOf, WeekCalendar,
@@ -46,12 +46,20 @@ function renderIntervalHistory(item) {
   return `<div class="cl"><small>Score ${scheduleOf(item).pressure().toFixed(2)}, letzte Erledigung ${lastCompletionDateOf(item)}</small>${rows}</div>`;
 }
 
+function renderNumericEntryHistory(item) {
+  const entries = (item.trackerEntries || []).slice()
+    .sort((first, second) => second.timestamp.localeCompare(first.timestamp));
+  if (!entries.length) return '';
+  return `<div class="cl"><small>Vergangene Zahlenwerte</small>${entries.map((entry, index) =>
+    `<div class="numeric-history-entry"><label>Datum<input id="numeric-date-${index}" type="date" max="${clock.todayIsoDate()}" value="${isoDateOfTimestamp(entry.timestamp)}"></label><label>Wert<input id="numeric-value-${index}" type="number" step="any" value="${escapeHtml(entry.value)}"></label><div class="ln"><button class="bt p" data-a="numeric-entry-save" data-id="${escapeHtml(item.id)}" data-index="${index}" data-t="${escapeHtml(entry.timestamp)}">Speichern</button><button class="bt" data-a="rme" data-id="${escapeHtml(item.id)}" data-t="${escapeHtml(entry.timestamp)}">Löschen</button></div></div>`).join('')}</div>`;
+}
+
 /* Datum wählen und bestätigen trägt die Erledigung sofort ein. */
 const renderCompletionDateField = item =>
   `<label>Erledigung nachtragen (Datum wählen)<input type="date" data-f="completionDate" max="${clock.todayIsoDate()}"></label>`;
 
 const renderCompletionsBody = ({ item }) =>
-  `${item.weeklyTarget > 0 ? renderWeeklyProgress(item) : ''}${item.intervalDays > 0 ? renderIntervalHistory(item) : ''}${renderCompletionDateField(item)}`;
+  `${item.weeklyTarget > 0 ? renderWeeklyProgress(item) : ''}${item.intervalDays > 0 && item.trackerType !== 'num' ? renderIntervalHistory(item) : ''}${item.trackerType === 'num' ? renderNumericEntryHistory(item) : ''}${hasRecurrence(item) ? renderCompletionDateField(item) : ''}`;
 
 function describeCompletions(item) {
   if (item.weeklyTarget > 0) return `${countCompletionsInWeek(item, WeekCalendar.startOf(clock.todayIsoDate()))}/${item.weeklyTarget} diese Woche`;
@@ -110,7 +118,8 @@ const ItemSheetSections = [
   { key: 'due', title: 'Fällig', appliesTo: isNotCategory, summary: ({ item }) => shortDateOrEmpty(item.dueDate),
     body: ({ item }) => `<span class="ln"><input type="date" data-f="due" value="${item.dueDate}"><button class="bt" data-a="cleardue">Entfernen</button></span>` },
   { key: 'rep', title: 'Wiederholung', appliesTo: isNotCategory, summary: ({ item }) => describeRecurrence(item), body: renderRecurrenceBody },
-  { key: 'comp', title: 'Erledigungen', appliesTo: hasRecurrence, summary: ({ item }) => describeCompletions(item), body: renderCompletionsBody },
+  { key: 'comp', title: 'Erledigungen', appliesTo: item => hasRecurrence(item) || item.trackerType === 'num',
+    summary: ({ item }) => item.trackerType === 'num' && !hasRecurrence(item) ? `${(item.trackerEntries || []).length} Zahlenwerte` : describeCompletions(item), body: renderCompletionsBody },
   { key: 'trk', title: 'Tracking', appliesTo: isNotCategory, summary: ({ item }) => TRACKER_TYPE_LABELS[item.trackerType] || '', body: renderTrackingBody },
   { key: 'post', title: 'Postpone',
     summary: ({ item, postponement }) => (postponement === Postponement.OWN ? `bis ${shortDateOrEmpty(item.postponedUntil)}` : postponement === Postponement.INHERITED ? 'geerbt' : postponement === Postponement.WAITING ? 'wartet' : ''),
