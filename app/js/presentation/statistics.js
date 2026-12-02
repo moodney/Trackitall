@@ -9,21 +9,23 @@ const selectedRange = () => STATISTICS_RANGES.includes(uiState.statisticsRangeDa
 const entriesOn = (item, date) => (item.trackerEntries || [])
   .filter(entry => isoDateOfTimestamp(entry.timestamp) === date);
 
-function fulfilledRecordOn(item, date) {
+function fulfilledRecordOn(item, date, entries = entriesOn(item, date), hasCompletion = completionDatesOf(item).includes(date)) {
   if (isCategory(item)) return null;
-  const entries = entriesOn(item, date);
   if (item.trackerType === 'bool') {
     const latest = entries.slice().sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
     return latest && latest.value === true ? [latest] : null;
   }
   if (['num', 'text', 'enum'].includes(item.trackerType)) return entries.length ? entries : null;
-  if (!completionDatesOf(item).includes(date)) return null;
+  if (!hasCompletion) return null;
   return item.intervalDays > 0 || item.weeklyTarget > 0 || item.completed ? [] : null;
 }
 
 function renderDailyItem(item, records) {
   const values = records.length
-    ? records.map(entry => renderBadge(escapeHtml(entry.value === true ? 'Ja' : entry.value === false ? 'Nein' : entry.value))).join('')
+    ? `<span class="stat-values">${records.map(entry => {
+      const value = entry.value === true ? 'Ja' : entry.value === false ? 'Nein' : String(entry.value);
+      return renderBadge(escapeHtml(value), 'stat-value');
+    }).join('')}</span>`
     : '';
   return `<div class="row done" data-a="open" data-id="${escapeHtml(item.id)}" data-long="open"><span class="tt">${escapeHtml(item.title)}</span>${values}</div>`;
 }
@@ -35,20 +37,35 @@ function dayHeading(date, today) {
   return `${day.toLocaleDateString('de-DE', { weekday: 'long' })}, ${day.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
 }
 
-function renderDailyHistory(rangeDays) {
+function renderDailyHistory() {
   const today = clock.todayIsoDate();
   const order = new Map(itemTree.depthFirstIds().map((id, index) => [id, index]));
-  const groups = [];
-  for (let offset = 0; offset < rangeDays; offset++) {
-    const date = addDays(-offset, today);
-    const items = itemStore.items
-      .map(item => ({ item, records: fulfilledRecordOn(item, date) }))
-      .filter(result => result.records !== null)
-      .sort((a, b) => order.get(a.item.id) - order.get(b.item.id));
-    if (!items.length) continue;
-    groups.push(`<section class="stat-day"><h3>${dayHeading(date, today)} <small>${date}</small></h3>${items.map(({ item, records }) => renderDailyItem(item, records)).join('')}</section>`);
+  const groupedItems = new Map();
+  for (const item of itemStore.items) {
+    if (isCategory(item)) continue;
+    const entriesByDate = new Map();
+    for (const entry of item.trackerEntries || []) {
+      const date = isoDateOfTimestamp(entry.timestamp);
+      if (date > today) continue;
+      if (!entriesByDate.has(date)) entriesByDate.set(date, []);
+      entriesByDate.get(date).push(entry);
+    }
+    const completionDates = new Set(completionDatesOf(item));
+    const dates = new Set([...entriesByDate.keys(), ...completionDates]);
+    for (const date of dates) {
+      if (date > today) continue;
+      const records = fulfilledRecordOn(item, date, entriesByDate.get(date) || [], completionDates.has(date));
+      if (records === null) continue;
+      if (!groupedItems.has(date)) groupedItems.set(date, []);
+      groupedItems.get(date).push({ item, records });
+    }
   }
-  return groups.length ? groups.join('') : '<p class="em">Im gewählten Zeitraum wurden keine erfüllten Items erfasst.</p>';
+  const dates = [...groupedItems.keys()].sort((a, b) => b.localeCompare(a));
+  const groups = dates.map(date => {
+    const items = groupedItems.get(date).sort((a, b) => order.get(a.item.id) - order.get(b.item.id));
+    return `<section class="stat-day"><h3>${dayHeading(date, today)} <small>${date}</small></h3>${items.map(({ item, records }) => renderDailyItem(item, records)).join('')}</section>`;
+  });
+  return groups.length ? groups.join('') : '<p class="em">Es wurden noch keine Items erledigt oder Tracking-Werte erfasst.</p>';
 }
 
 const numericTrackers = () => itemStore.items.filter(item => item.trackerType === 'num');
@@ -141,7 +158,7 @@ function renderNumericStatistics(rangeDays) {
 function renderStatisticsView() {
   const rangeDays = selectedRange();
   const rangeButtons = STATISTICS_RANGES.map(days => `<button class="bt${days === rangeDays ? ' p' : ''}" data-a="statistics-range" data-id="${days}">${days} Tage</button>`).join('');
-  return `<div class="stat-controls"><b>Zeitraum</b><div class="ln">${rangeButtons}</div></div><section class="stat-section"><h2>Erledigt und erfasst</h2>${renderDailyHistory(rangeDays)}</section>${renderNumericStatistics(rangeDays)}`;
+  return `<div class="stat-controls"><b>Zeitraum für Zahlenvergleich</b><div class="ln">${rangeButtons}</div></div><section class="stat-section"><h2>Erledigt und erfasst · gesamter Verlauf</h2>${renderDailyHistory()}</section>${renderNumericStatistics(rangeDays)}`;
 }
 
 export {

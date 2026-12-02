@@ -1,6 +1,6 @@
 # Requirements: Persönliche Organisations- und Tracking-App
 
-Stand: 02.12.2026 · Code: `app/items.html`, `app/js/`, `app/styles.css` · Tests: 76 Funktionstests, 69 Oberflächen-Ausschnitte (Golden Master) und Modul-Smoke-Test
+Stand: 02.12.2026 · Code: `app/items.html`, `app/js/`, `app/styles.css` · Tests: 82 Funktionstests, 69 Oberflächen-Ausschnitte (Golden Master) und Modul-Smoke-Test
 
 Grundlage sind die ursprünglichen Requirements (Kapitelnummern bleiben erhalten), ergänzt um alle im Projekt entschiedenen Änderungen. Neue Punkte sind mit **[neu]** markiert, Abweichungen vom Original mit **[geändert]**.
 
@@ -160,6 +160,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 8.3.4 | **[neu]** Bearbeiten-Fenster als Akkordeon (Typ, Notiz, Fällig, Wiederholung, Erledigungen, Tracking, Postpone, Verschieben, Unterelement, Mehr) mit Zusammenfassung je Abschnitt; Abschnitte bleiben beim Speichern offen | umgesetzt |
 | 8.3.5 | **[neu]** Zurück-Taste und „Fertig" schließen das Fenster und behalten die Änderungen; „Abbrechen" stellt den Stand beim Öffnen wieder her, auch bei hinzugefügten oder gelöschten Unterelementen | umgesetzt |
 | 8.3.6 | **[neu]** Layout bleibt bei geöffneter Tastatur stabil, Scrollen mit offener Tastatur funktioniert | teilweise: Scrollen mit Tastatur zurückgestellt |
+| 8.3.7 | **[neu]** Horizontal nach links wischen öffnet direkt unter dem Item die Pause-Datumswahl, nach rechts die Fälligkeits-Datumswahl; Schnellwahl, OK und Abbrechen funktionieren ohne Bearbeiten-Fenster | umgesetzt |
 
 ### 8.4 Ansichten
 
@@ -187,7 +188,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 9.2.1 | Erledigungshistorie regelmäßiger Aufgaben | teilweise: letzte Erledigungen und Wochenergebnisse im Bearbeiten-Fenster |
 | 9.2.2 | Aktueller Prioritäts-Score | umgesetzt |
 | 9.2.3 | **[neu]** Erledigungsdaten einmaliger Aufgaben speichern und Erledigungen tageweise anzeigen | umgesetzt |
-| 9.2.4 | **[neu]** Erfüllte Items chronologisch anzeigen und Zahlen-Tracker über wählbare Zeiträume vergleichen; Interpolation nur in der Darstellung | umgesetzt |
+| 9.2.4 | **[neu]** Gesamten Verlauf erfüllter Items chronologisch anzeigen, inklusive eingetragener Werte aller Tracker-Typen; Zahlen-Tracker über wählbare Zeiträume vergleichen, Interpolation nur in der Darstellung | umgesetzt |
 
 ## 10. Datenexport
 

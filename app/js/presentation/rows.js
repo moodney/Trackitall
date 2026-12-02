@@ -1,7 +1,7 @@
 /* ==================== PRESENTATION: Zeilen ====================
    Eine Zeile besteht aus Zellen. Ein Layout legt fest, welche Zellen in welcher Reihenfolge erscheinen. */
 import { escapeHtml, uiState } from '../core/state.js';
-import { clock, isoDateOfTimestamp } from '../domain/date.js';
+import { addDays, clock, isoDateOfTimestamp } from '../domain/date.js';
 import { itemTree, Postponement, isCategory } from '../domain/tree.js';
 import {
   countCompletionsInWeek, hasQuickEntryTracker, isClosed, isCompleted, isSkipped,
@@ -134,11 +134,24 @@ function renderItemRow(layout, item, { depth = 0, hasVisibleChildren = false } =
   const cells = layout.cells.map(name => rowCells[name](context)).join('');
   const row = `<div class="row${layout.rowClasses(context)}" data-a="${layout.rowAction(context)}" data-id="${item.id}" data-long="${layout.longPressAction(context)}" style="padding-left:${layout.indentPx(context)}px">${cells}</div>`;
   const showsQuickEntry = uiState.quickEntryItemId === item.id && (layout.isPanel || uiState.sheetMode !== 'todo');
-  return showsQuickEntry ? row + renderQuickEntryRow(item, depth) : row;
+  const quickEntry = showsQuickEntry ? renderQuickEntryRow(item, depth) : '';
+  const swipeMenu = uiState.swipeMenuItemId === item.id ? renderSwipeMenu(item) : '';
+  return row + quickEntry + swipeMenu;
+}
+
+function renderSwipeMenu(item) {
+  const isPostpone = uiState.swipeMenuMode === 'postpone';
+  const dateLabel = isPostpone ? 'Pausieren bis' : 'Fällig am';
+  const title = isPostpone ? 'Pausieren' : 'Fälligkeit setzen';
+  const minimum = isPostpone ? ` min="${addDays(1)}"` : '';
+  const offsets = [[1, '1 Tag'], [7, '1 Woche'], [30, '1 Monat']].map(([days, label]) =>
+    `<button class="bt" data-a="swipe-offset" data-id="${escapeHtml(item.id)}" data-days="${days}">+${label}</button>`).join('');
+  const canApply = Boolean(uiState.swipeMenuDate);
+  return `<div class="swipe-menu"><b>${title}</b><label>${dateLabel}<input id="swipe-date" type="date" value="${uiState.swipeMenuDate}"${minimum}></label><div class="swipe-offsets">${offsets}</div><div class="swipe-actions"><button class="bt" data-a="swipe-cancel">Abbrechen</button><button class="bt p" data-a="swipe-apply" data-id="${escapeHtml(item.id)}"${canApply ? '' : ' disabled'}>OK</button></div></div>`;
 }
 
 export {
   formatEntryValue, formatShortDate, renderBadge, renderSunButton, renderWeekDots,
   renderScoreBadge, renderCompletionControl, renderQuickEntryInput, renderQuickEntryRow,
-  describeTodayReason, rowCells, standardRowClasses, RowLayouts, renderItemRow,
+  describeTodayReason, rowCells, standardRowClasses, RowLayouts, renderItemRow, renderSwipeMenu,
 };

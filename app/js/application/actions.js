@@ -2,7 +2,8 @@
    Jede Aktion ist ein Eintrag in actionHandlers. Ein Handler ändert Zustand über
    Commands und meldet zurück, was neu gezeichnet werden soll. */
 import { $, itemStore, uiState } from '../core/state.js';
-import { itemTree, ItemKind } from '../domain/tree.js';
+import { addDays, clock } from '../domain/date.js';
+import { itemTree, ItemKind, isCategory } from '../domain/tree.js';
 import { isClosed } from '../domain/schedules.js';
 import { todayAgenda } from '../domain/agenda.js';
 import { commands } from './commands.js';
@@ -20,6 +21,7 @@ function applyRefresh(refresh) {
   else if (refresh === Refresh.SHEET) renderSheet();
 }
 function openItemSheet(id) {
+  uiState.resetSwipeMenu();
   if (uiState.sheetMode === 'todo') uiState.resetViewScope();
   if (uiState.sheetMode !== 'item') uiState.sheetSnapshot = JSON.stringify(itemStore.items);
   uiState.editedItemId = id;
@@ -27,6 +29,7 @@ function openItemSheet(id) {
   uiState.deleteConfirmationId = null;
 }
 function closeSheet() {
+  uiState.resetSwipeMenu();
   if (uiState.sheetMode === 'todo') uiState.resetViewScope();
   const item = uiState.editedItemId && itemTree.findById(uiState.editedItemId);
   if (item && !item.title.trim()) commands.setTitle(item.id, 'Ohne Titel');
@@ -81,12 +84,25 @@ function keepAnsweredItemsInPlace(itemIds) {
   });
 }
 
+function openSwipeMenu(id, mode) {
+  const item = itemTree.findById(id);
+  if (!item || (mode === 'due' && isCategory(item))) return false;
+  uiState.quickEntryItemId = null;
+  uiState.swipeMenuItemId = id;
+  uiState.swipeMenuMode = mode;
+  uiState.swipeMenuDate = mode === 'postpone'
+    ? (item.postponedUntil > clock.todayIsoDate() ? item.postponedUntil : '')
+    : item.dueDate || '';
+  return true;
+}
+
 const withItem = handler => context => (context.item ? handler(context) : Refresh.NONE);
 const focusAfterRender = (context, selector) => { context.afterRender = () => $(selector).focus(); };
 const toggleFilter = field => () => { uiState[field] = !uiState[field]; saveViewPreferences(); return Refresh.FULL; };
 
 const actionHandlers = {
   view: ({ id }) => {
+    uiState.resetSwipeMenu();
     uiState.activeView = id;
     uiState.resetViewScope();
     saveViewPreferences();
@@ -98,9 +114,25 @@ const actionHandlers = {
     uiState.statisticsRangeDays = range;
     return Refresh.FULL;
   },
+  'swipe-offset': ({ id, dataset }) => {
+    if (uiState.swipeMenuItemId !== id || !itemTree.findById(id)) return Refresh.NONE;
+    const days = Number(dataset.days);
+    if (![1, 7, 30].includes(days)) return Refresh.NONE;
+    uiState.swipeMenuDate = addDays(days, uiState.swipeMenuDate || clock.todayIsoDate());
+    return Refresh.FULL;
+  },
+  'swipe-apply': ({ id }) => {
+    if (uiState.swipeMenuItemId !== id || !uiState.swipeMenuDate || !itemTree.findById(id)) return Refresh.NONE;
+    if (uiState.swipeMenuMode === 'postpone') commands.setPostponeUntil(id, uiState.swipeMenuDate);
+    else commands.setDueDate(id, uiState.swipeMenuDate);
+    uiState.resetSwipeMenu();
+    return Refresh.FULL;
+  },
+  'swipe-cancel': () => { uiState.resetSwipeMenu(); return Refresh.FULL; },
   fp: toggleFilter('showPaused'),
   fd: toggleFilter('showCompleted'),
   todo: () => {
+    uiState.resetSwipeMenu();
     uiState.todayPanelOrder = todayAgenda.openItems().map(item => item.id);
     uiState.resetViewScope();
     uiState.sheetMode = 'todo';
@@ -194,7 +226,7 @@ const actionHandlers = {
   wdt: withItem(({ item, dataset }) => (commands.toggleCompletionOn(item.id, dataset.d) ? Refresh.FULL : Refresh.NONE)),
   rmc: withItem(({ item, dataset }) => { commands.removeCompletion(item.id, dataset.d); return Refresh.FULL; }),
 
-  backup: () => { uiState.sheetMode = 'backup'; uiState.importConfirmed = false; uiState.showCsv = false; return Refresh.SHEET; },
+  backup: () => { uiState.resetSwipeMenu(); uiState.sheetMode = 'backup'; uiState.importConfirmed = false; uiState.showCsv = false; return Refresh.SHEET; },
   csv: () => { uiState.showCsv = !uiState.showCsv; return Refresh.SHEET; },
   copy: () => { copyBackupText(); return Refresh.NONE; },
   imp: importBackupText,
@@ -203,6 +235,7 @@ const actionHandlers = {
 function dispatchAction(name, element) {
   const handler = actionHandlers[name];
   if (!handler) return;
+  if (!name.startsWith('swipe-') && uiState.swipeMenuItemId) uiState.resetSwipeMenu();
   const context = { id: element.dataset.id, dataset: element.dataset, item: uiState.editedItemId ? itemTree.findById(uiState.editedItemId) : null };
   applyRefresh(handler(context) || Refresh.NONE);
   if (context.afterRender) context.afterRender();
@@ -234,7 +267,7 @@ const onFieldEvent = editors => event => {
 
 export {
   Refresh, applyRefresh, openItemSheet, closeSheet, zoomInto, zoomOut, copyBackupText,
-  importBackupText, keepAnsweredItemsInPlace, actionHandlers, dispatchAction,
+  importBackupText, keepAnsweredItemsInPlace, openSwipeMenu, actionHandlers, dispatchAction,
   inputEditors, changeEditors, onFieldEvent,
 };
 

@@ -19,7 +19,7 @@ input,select,textarea{width:100%;background:var(--sf);border:1px solid var(--ln)
 .tabs .bt{flex:1}
 .tabs .on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
 .add{display:flex;gap:6px;margin-bottom:8px}
-.row{display:flex;align-items:center;gap:6px;min-height:44px;border-bottom:1px solid var(--ln)}
+.row{display:flex;align-items:center;gap:6px;min-height:44px;border-bottom:1px solid var(--ln);touch-action:pan-y}
 .tg{width:40px;height:44px;border:0;background:none;color:var(--mu);font-size:22px;flex:none;padding:0}
 .ck{width:26px;height:26px;border:2px solid var(--mu);border-radius:7px;background:none;flex:none;padding:0;line-height:1;font-weight:700;color:var(--acx)}
 .done .ck{background:var(--ac);border-color:var(--ac)}
@@ -74,12 +74,19 @@ small{color:var(--mu)}
 .ck.no{border-color:var(--dn);color:var(--dn)}
 .skipped .tt{color:var(--mu)}
 .cat .tt{font-weight:600}
+.swipe-menu{display:flex;flex-direction:column;gap:10px;padding:12px;margin:0 0 8px 34px;border:1px solid var(--ln);border-radius:10px;background:var(--sf)}
+.swipe-offsets,.swipe-actions{display:flex;gap:6px}
+.swipe-offsets .bt,.swipe-actions .bt{flex:1}
+.swipe-actions{justify-content:flex-end}
 .ft{margin:20px 0 16px;text-align:center}
 .stat-controls,.stat-section{margin:0 0 22px}
 .stat-section h2{font-size:18px;margin:18px 0 8px}
 .stat-day{margin:0 0 16px}
 .stat-day h3{font-size:16px;text-transform:capitalize;margin:14px 0 4px}
 .stat-day h3 small{font-weight:400;text-transform:none}
+.stat-day .tt{min-width:0}
+.stat-values{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:55%}
+.stat-values .bd{white-space:normal;overflow-wrap:anywhere}
 .stat-summary{color:var(--tx);margin:8px 0}
 .stat-chart{display:block;width:100%;height:auto;overflow:visible}
 .stat-grid{fill:none;stroke:var(--ln);stroke-width:1}

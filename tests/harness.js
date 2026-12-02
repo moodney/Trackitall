@@ -24,6 +24,7 @@ const moduleFiles = [
   'js/presentation/app-view.js',
   'js/application/preferences.js',
   'js/application/actions.js',
+  'js/application/swipe.js',
   'js/application/gestures.js',
   'js/application/events.js',
   'js/main.js',

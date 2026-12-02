@@ -17,8 +17,11 @@ class ItemStore {
 class UiState {
   constructor() {
     this.activeView = 'tree';       // 'tree', 'prio', 'day' oder 'history'
-    this.statisticsRangeDays = 30;  // gemeinsamer Zeitraum für Tagesverlauf und Zahlen
+    this.statisticsRangeDays = 30;  // Zeitraum für den Zahlenvergleich
     this.statisticsTrackerId = '';  // ausgewählter Zahlen-Tracker
+    this.swipeMenuItemId = null;    // Item mit offenem Wisch-Menü
+    this.swipeMenuMode = '';        // 'postpone' oder 'due'
+    this.swipeMenuDate = '';        // noch nicht bestätigtes Datum
     this.showPaused = false;        // pausierte Items anzeigen
     this.showCompleted = false;     // erledigte Items anzeigen
     this.zoomStack = [];            // IDs der fokussierten Knoten, zuletzt = aktuell
@@ -38,6 +41,11 @@ class UiState {
   }
   resetViewScope() {
     this.keepInPlaceIds = new Set();
+  }
+  resetSwipeMenu() {
+    this.swipeMenuItemId = null;
+    this.swipeMenuMode = '';
+    this.swipeMenuDate = '';
   }
   resetSheet() {
     this.editedItemId = null;

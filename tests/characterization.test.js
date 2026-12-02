@@ -75,6 +75,64 @@ test('Datum: Wochenstart ist Montag', () => {
   assert.strictEqual(app.run("WeekCalendar.startOf('2026-11-23')"), '2026-11-23');
   assert.strictEqual(app.run("WeekCalendar.startOf('2026-11-30')"), '2026-11-30');
 });
+test('Wischen: horizontale Richtung unterscheidet Pause und Fälligkeit', () => {
+  const app = appWith([]);
+  app.run(`globalThis.detectedSwipes = [];
+    const detector = new SwipeGestureDetector((id, mode) => detectedSwipes.push([id, mode]));
+    detector.begin({ clientX: 100, clientY: 20 }, { dataset: { id: 'x' } });
+    detector.move({ clientX: 30, clientY: 22 });
+    detector.begin({ clientX: 30, clientY: 22 }, { dataset: { id: 'y' } });
+    detector.move({ clientX: 100, clientY: 20 });`);
+  assert.deepStrictEqual(app.json('detectedSwipes'), [['x', 'postpone'], ['y', 'due']]);
+});
+test('Wischen: vertikales Scrollen öffnet kein Menü und horizontales Wischen unterdrückt Klick', () => {
+  const app = appWith([]);
+  assert.strictEqual(app.run(`(() => {
+    const detector = new SwipeGestureDetector(() => {});
+    detector.begin({ clientX: 10, clientY: 10 }, { dataset: { id: 'x' } });
+    detector.move({ clientX: 12, clientY: 90 });
+    return detector.consumeClick();
+  })()`), false);
+  assert.strictEqual(app.run(`(() => {
+    const detector = new SwipeGestureDetector(() => {});
+    detector.begin({ clientX: 100, clientY: 10 }, { dataset: { id: 'x' } });
+    detector.move({ clientX: 20, clientY: 11 });
+    return detector.consumeClick();
+  })()`), true);
+});
+test('Wisch-Menü: Schnellwahl ändert nur den Entwurf, OK speichert Pause', () => {
+  const app = appWith([makeItem('x')]);
+  assert.strictEqual(app.run("openSwipeMenu('x', 'postpone')"), true);
+  app.run("actionHandlers['swipe-offset']({ id: 'x', dataset: { days: '7' } })");
+  assert.strictEqual(app.run('uiState.swipeMenuDate'), '2026-12-03');
+  assert.strictEqual(app.item('x').postponedUntil, '');
+  app.run("actionHandlers['swipe-apply']({ id: 'x' })");
+  assert.strictEqual(app.item('x').postponedUntil, '2026-12-03');
+  assert.strictEqual(app.run('uiState.swipeMenuItemId'), null);
+});
+test('Wisch-Menü: Abbrechen verwirft Fälligkeitsentwurf', () => {
+  const app = appWith([makeItem('x')]);
+  app.run("openSwipeMenu('x', 'due'); uiState.swipeMenuDate = '2026-12-03'; actionHandlers['swipe-cancel']()");
+  assert.strictEqual(app.item('x').dueDate, '');
+  assert.strictEqual(app.run('uiState.swipeMenuItemId'), null);
+});
+test('Wisch-Menü: Fälligkeitsdatum wird erst mit OK gespeichert', () => {
+  const app = appWith([makeItem('x')]);
+  app.run("openSwipeMenu('x', 'due'); uiState.swipeMenuDate = '2026-12-03'");
+  assert.strictEqual(app.item('x').dueDate, '');
+  app.run("actionHandlers['swipe-apply']({ id: 'x' })");
+  assert.strictEqual(app.item('x').dueDate, '2026-12-03');
+});
+test('Wisch-Menü: Datumsfeld, Schnellwahl und Bestätigung werden unter der Zeile gerendert', () => {
+  const app = appWith([makeItem('x')]);
+  const markupContains = token => app.run(`renderItemRow(RowLayouts.tree, itemTree.findById('x')).includes(${JSON.stringify(token)})`);
+  assert.strictEqual(markupContains('swipe-menu'), false);
+  app.run("openSwipeMenu('x', 'postpone')");
+  assert.strictEqual(markupContains('id="swipe-date"'), true);
+  assert.strictEqual(markupContains('data-a="swipe-offset"'), true);
+  assert.strictEqual(markupContains('data-a="swipe-apply"'), true);
+  assert.strictEqual(markupContains('data-a="swipe-cancel"'), true);
+});
 
 // ---------- Score und Druck ----------
 test('Score: Intervall nutzt letzte Erledigung, sonst Erstelldatum', () => {
@@ -378,14 +436,23 @@ test('Statistik: Tagesverlauf zeigt nur aktuell erfüllte Items und positive Ant
     makeItem('number', { title: 'Zahl', trackerType: 'num', order: 3, trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 42 }] }),
     makeItem('yes', { title: 'Ja beantwortet', trackerType: 'bool', order: 4, trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: true }] }),
     makeItem('no', { title: 'Nein beantwortet', trackerType: 'bool', order: 5, trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: false }] }),
+    makeItem('text', { title: 'Freitext', trackerType: 'text', order: 6, trackerEntries: [{ timestamp: '2026-03-01T08:00:00.000Z', value: 'Notizwert' }] }),
+    makeItem('enum', { title: 'Auswahl', trackerType: 'enum', order: 7, trackerEntries: [
+      { timestamp: '2026-03-01T08:00:00.000Z', value: 'Option A' },
+      { timestamp: '2026-03-01T09:00:00.000Z', value: 'Option B' },
+    ] }),
   ]);
   app.click({ a: 'done', id: 'one-undone' });
   app.click({ a: 'done', id: 'one-undone' });
+  app.run('uiState.statisticsRangeDays = 7');
   const html = app.run('renderStatisticsView()');
   assert.ok(html.includes('Heute') && html.includes('Gestern'));
   assert.ok(html.includes('Erledigte Aufgabe') && !html.includes('Zurückgenommene Aufgabe'));
   assert.ok(html.includes('Wiederholung') && html.includes('Zahl') && html.includes('42'));
   assert.ok(html.includes('Ja beantwortet') && !html.includes('Nein beantwortet'));
+  assert.ok(html.includes('2026-03-01') && html.includes('Notizwert'));
+  assert.ok(html.includes('Option A') && html.includes('Option B'));
+  assert.ok(html.indexOf('2026-11-26') < html.indexOf('2026-03-01'));
 });
 test('Statistik: Zahlenauswertung nutzt echte Werte und interpoliert Lücken nur in der Kurve', () => {
   const app = appWith([makeItem('weight', {
