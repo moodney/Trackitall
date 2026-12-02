@@ -261,6 +261,21 @@ test('Backup: Export und Import im neuen und im alten Array-Format', () => {
   assert.strictEqual(app.json(`backupService.parseJson(${JSON.stringify(exported)})`)[0].intervalDays, 2);
   assert.strictEqual(app.json(`backupService.parseJson(${JSON.stringify(JSON.stringify(legacyBackup))})`).length, 2);
 });
+test('Backup-Import: Bestätigung erhält eingegebenen Text und importiert den bestätigten Stand', () => {
+  const app = appWith([makeItem('before')]);
+  const panel = { innerHTML: '' };
+  app.elements['#pn'] = panel;
+  app.click({ a: 'backup' });
+  const backupText = JSON.stringify([makeItem('after', { title: 'Neues Backup' })]);
+  app.elements['#bk'] = { value: backupText };
+  app.click({ a: 'imp' });
+  assert.strictEqual(app.elements['#bk'].value, backupText);
+  assert.ok(panel.innerHTML.includes('Wirklich ersetzen'));
+  app.elements['#bk'].value = JSON.stringify([makeItem('latest', { title: 'Aktualisiertes Backup' })]);
+  app.click({ a: 'imp' });
+  assert.strictEqual(app.item('latest').title, 'Aktualisiertes Backup');
+  assert.strictEqual(app.json('itemStore.items.length'), 1);
+});
 test('Ansichtseinstellungen: Rundlauf, daily wird zu tree', () => {
   const app = createApp(THURSDAY, { 'orgapp.v1.v': JSON.stringify({ sp: true, sd: 0, view: 'daily' }) });
   assert.deepStrictEqual(app.json('[uiState.showPaused, uiState.showCompleted, uiState.activeView]'), [true, false, 'tree']);

@@ -56,9 +56,11 @@ function copyBackupText() {
     showManualHint();
   }
 }
-function importBackupText() {
+function importBackupText(context) {
   if (!uiState.importConfirmed) {
+    const backupText = $('#bk').value;
     uiState.importConfirmed = true;
+    context.afterRender = () => { $('#bk').value = backupText; };
     return Refresh.SHEET;
   }
   try {
