@@ -3,7 +3,7 @@ import { $, escapeHtml, itemStore, uiState } from '../core/state.js';
 import { clock } from '../domain/date.js';
 import { itemTree, Postponement } from '../domain/tree.js';
 import {
-  countCompletionsInWeek, isClosed, isCompleted, scheduleOf, WeekCalendar,
+  completionDatesOf, countCompletionsInWeek, isClosed, isCompleted, scheduleOf, WeekCalendar,
 } from '../domain/schedules.js';
 import { pauseRules, todayAgenda } from '../domain/agenda.js';
 import { renderItemRow, RowLayouts } from './rows.js';
@@ -41,6 +41,14 @@ function renderPlannedDayView() {
   if (!items.length) return '';
   const header = `<div class="em" style="padding:2px 4px 10px">${items.filter(isCompleted).length} von ${items.length} erledigt</div>`;
   return header + items.map(item => renderItemRow(RowLayouts.plannedDay, item)).join('');
+}
+
+function renderHistoryView() {
+  const date = uiState.historyDate || clock.todayIsoDate();
+  const items = itemStore.items.filter(item => completionDatesOf(item).includes(date));
+  const rows = items.map(item => renderItemRow(RowLayouts.history, item)).join('');
+  const summary = `${items.length} ${items.length === 1 ? 'Erledigung' : 'Erledigungen'}`;
+  return `<label>Erledigt am<input id="history-date" type="date" value="${date}" max="${clock.todayIsoDate()}"></label><div class="em" style="padding:2px 4px">${summary}</div>${rows || '<p class="em">An diesem Tag wurden keine Erledigungen erfasst.</p>'}`;
 }
 
 function renderTodayPanel() {
@@ -88,6 +96,6 @@ function currentZoomedItem() {
 
 export {
   isKeptInPlace, sinksToBottom, isVisibleByFilters, renderTreeRows, renderScoreView,
-  renderPlannedDayView, renderTodayPanel, renderBreadcrumb, updateTodayBadge,
+  renderPlannedDayView, renderHistoryView, renderTodayPanel, renderBreadcrumb, updateTodayBadge,
   currentAddTarget, currentZoomedItem,
 };

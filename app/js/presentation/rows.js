@@ -121,6 +121,9 @@ const RowLayouts = {
     cells: ['completion', 'title'], rowClasses: () => ' done', indentPx: () => 6, rowAction: opensEditor, longPressAction: opensEditor, isPanel: true,
     completionLabels: { quickEntry: 'Weiteren Wert eintragen', done: 'Zurücknehmen' },
   },
+  history: {
+    cells: ['title'], rowClasses: () => ' done', indentPx: () => 6, rowAction: opensEditor, longPressAction: opensEditor, isPanel: false,
+  },
 };
 
 function renderItemRow(layout, item, { depth = 0, hasVisibleChildren = false } = {}) {

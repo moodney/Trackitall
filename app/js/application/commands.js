@@ -195,8 +195,13 @@ class ItemCommands {
       item.completionDates = [...completionDatesOf(item).filter(date => date !== todayIsoDate), todayIsoDate];
     } else {
       item.completed = true;
+      this.recordCompletionDate(item, this.clock.todayIsoDate());
       this.completeDescendants(item.id);
     }
+  }
+  recordCompletionDate(item, isoDate) {
+    const dates = completionDatesOf(item);
+    if (!dates.includes(isoDate)) item.completionDates = dates.concat(isoDate);
   }
   markNotCompleted(item, schedule) {
     if (schedule.isRecurring) {
@@ -244,6 +249,7 @@ class ItemCommands {
       if (!child.completed && isPlainTask(child)) {
         child.completed = true;
         child.skippedOn = '';
+        this.recordCompletionDate(child, this.clock.todayIsoDate());
         child.modifiedAt = this.clock.now().toISOString();
       }
     });

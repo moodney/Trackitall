@@ -1,7 +1,7 @@
 /* ==================== PRESENTATION: Hauptbildschirm ==================== */
 import { $, escapeHtml, itemStore, uiState } from '../core/state.js';
 import { itemTree } from '../domain/tree.js';
-import { currentAddTarget, currentZoomedItem, renderBreadcrumb, renderPlannedDayView, renderScoreView, renderTreeRows, updateTodayBadge } from './list-views.js';
+import { currentAddTarget, currentZoomedItem, renderBreadcrumb, renderHistoryView, renderPlannedDayView, renderScoreView, renderTreeRows, updateTodayBadge } from './list-views.js';
 import { renderSheet } from './sheet-view.js';
 
 /* Knoten mit Kindern im sichtbaren Bereich: im Fokus der fokussierte Teilbaum, sonst der ganze Baum. */
@@ -28,6 +28,7 @@ function renderMainList() {
   const zoomed = currentZoomedItem();
   if (uiState.activeView === 'prio') return renderScoreView();
   if (uiState.activeView === 'day') return renderPlannedDayView();
+  if (uiState.activeView === 'history') return renderHistoryView();
   return zoomed ? renderBreadcrumb(zoomed) + renderTreeRows(zoomed.parentId, 0, zoomed.id) : renderTreeRows(null, 0);
 }
 

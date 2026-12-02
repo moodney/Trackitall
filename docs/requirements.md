@@ -1,6 +1,6 @@
 # Requirements: Persönliche Organisations- und Tracking-App
 
-Stand: 29.11.2026 · Code: `app/items.html`, `app/js/`, `app/styles.css` · Tests: 70 Funktionstests, 65 Oberflächen-Ausschnitte (Golden Master) und Modul-Smoke-Test
+Stand: 02.12.2026 · Code: `app/items.html`, `app/js/`, `app/styles.css` · Tests: 74 Funktionstests, 65 Oberflächen-Ausschnitte (Golden Master) und Modul-Smoke-Test
 
 Grundlage sind die ursprünglichen Requirements (Kapitelnummern bleiben erhalten), ergänzt um alle im Projekt entschiedenen Änderungen. Neue Punkte sind mit **[neu]** markiert, Abweichungen vom Original mit **[geändert]**.
 
@@ -186,6 +186,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 9.1.3 | Häufigkeiten bei Auswahl | offen |
 | 9.2.1 | Erledigungshistorie regelmäßiger Aufgaben | teilweise: letzte Erledigungen und Wochenergebnisse im Bearbeiten-Fenster |
 | 9.2.2 | Aktueller Prioritäts-Score | umgesetzt |
+| 9.2.3 | **[neu]** Erledigungsdaten einmaliger Aufgaben speichern und Erledigungen tageweise anzeigen | umgesetzt |
 
 ## 10. Datenexport
 

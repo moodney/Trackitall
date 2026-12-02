@@ -142,6 +142,22 @@ test('Aktion completed: Parent erledigt Aufgaben-Kinder, nicht Kategorie, Interv
   app.click({ a: 'done', id: 'p' });
   const done = id => app.item(id).completed;
   assert.deepStrictEqual(['p', 'c1', 'g', 'cat', 'iv', 'num'].map(done), [true, true, true, false, false, false]);
+  assert.deepStrictEqual(app.item('p').completionDates, ['2026-11-26']);
+  assert.deepStrictEqual(app.item('c1').completionDates, ['2026-11-26']);
+  assert.deepStrictEqual(app.item('g').completionDates, ['2026-11-26']);
+  assert.strictEqual(app.item('cat').completionDates, undefined);
+});
+test('Einmalige Aufgabe: Erledigungsdatum bleibt in der Historie erhalten', () => {
+  const app = appWith([makeItem('once')]);
+  app.click({ a: 'done', id: 'once' });
+  assert.deepStrictEqual(app.item('once').completionDates, ['2026-11-26']);
+  assert.deepStrictEqual(JSON.parse(app.storage.get('orgapp.items.v2')).items[0].completionDates, ['2026-11-26']);
+  app.click({ a: 'done', id: 'once' });
+  assert.deepStrictEqual(app.item('once').completionDates, ['2026-11-26']);
+  app.click({ a: 'done', id: 'once' });
+  app.setNow('2026-11-27T10:00:00');
+  app.click({ a: 'done', id: 'once' });
+  assert.deepStrictEqual(app.item('once').completionDates, ['2026-11-26', '2026-11-27']);
 });
 test('Aktion completed: Intervall-Aufgabe setzt und entfernt Erledigung von heute', () => {
   const app = appWith([makeItem('i', { intervalDays: 2 })]);
@@ -353,6 +369,19 @@ test('Baum: Tiefensuche-Reihenfolge ab Wurzel und ab Knoten', () => {
 test('Zeilenansicht: jedes Layout nutzt nur vorhandene Zellen', () => {
   const app = appWith([]);
   assert.strictEqual(app.run('Object.values(RowLayouts).every(layout => layout.cells.every(name => name in rowCells))'), true);
+});
+test('Verlauf: zeigt erledigte Items des gewählten Tages', () => {
+  const app = appWith([makeItem('gestern'), makeItem('heute')]);
+  const list = { innerHTML: '' };
+  app.elements['#list'] = list;
+  app.click({ a: 'done', id: 'heute' });
+  app.setNow('2026-11-25T10:00:00');
+  app.click({ a: 'done', id: 'gestern' });
+  app.setNow(THURSDAY);
+  app.click({ a: 'view', id: 'history' });
+  assert.ok(list.innerHTML.includes('heute') && !list.innerHTML.includes('gestern'));
+  app.fire('change', { target: { id: 'history-date', value: '2026-11-25' } });
+  assert.ok(list.innerHTML.includes('gestern') && !list.innerHTML.includes('heute'));
 });
 
 // ---------- Bearbeiten-Fenster ----------
