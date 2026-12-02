@@ -259,6 +259,24 @@ test('Aktion rmq: heutigen Eintrag löschen nimmt Erledigung zurück', () => {
   assert.strictEqual(app.item('n').trackerEntries.length, 1);
   assert.deepStrictEqual(app.item('n').completionDates, []);
 });
+test('Aktion rme: historischen Tracking-Wert und verwaiste Erledigung löschen', () => {
+  const app = appWith([makeItem('n', {
+    trackerType: 'num', intervalDays: 1, completionDates: ['2026-11-24', '2026-11-26'],
+    trackerEntries: [
+      { timestamp: '2026-11-24T08:00:00.000Z', value: 70 },
+      { timestamp: '2026-11-26T08:00:00.000Z', value: 74 },
+    ],
+  })]);
+  app.run("uiState.editedItemId = 'n'");
+  app.click({ a: 'rme', t: '2026-11-24T08:00:00.000Z' });
+  assert.deepStrictEqual(app.item('n').trackerEntries.map(entry => entry.timestamp), ['2026-11-26T08:00:00.000Z']);
+  assert.deepStrictEqual(app.item('n').completionDates, ['2026-11-26']);
+  assert.ok(!app.run('renderDailyHistory()').includes('2026-11-24'));
+  app.run("uiState.statisticsMode = 'numbers'");
+  const chart = app.run("renderNumericChart(itemTree.findById('n'), 30)");
+  assert.strictEqual((chart.match(/<circle class="stat-dot"/g) || []).length, 1);
+  assert.ok(!chart.includes('2026-11-24'));
+});
 test('Aktion settype: Kategorie setzt Aufgabenfelder zurück', () => {
   const app = appWith([makeItem('x', { dueDate: '2026-11-30', plannedForDate: '2026-11-26', intervalDays: 2, weeklyTarget: 0, trackerType: 'num', completed: true })]);
   app.run("uiState.editedItemId = 'x'");
@@ -463,6 +481,8 @@ test('Statistik: Tagesverlauf zeigt nur aktuell erfüllte Items und positive Ant
   app.click({ a: 'done', id: 'one-undone' });
   app.run('uiState.statisticsRangeDays = 7');
   const html = app.run('renderStatisticsView()');
+  assert.ok(html.includes('data-a="statistics-mode" data-id="tasks"') && html.includes('data-id="numbers"'));
+  assert.ok(html.includes('Tasks · erledigt und erfasst') && !html.includes('Zahlenwerte</h2>'));
   assert.ok(html.includes('Heute') && html.includes('Gestern'));
   assert.ok(html.includes('Erledigte Aufgabe') && !html.includes('Zurückgenommene Aufgabe'));
   assert.ok(html.includes('Wiederholung') && html.includes('Zahl') && html.includes('42'));
@@ -485,8 +505,11 @@ test('Statistik: Zahlenauswertung nutzt echte Werte und interpoliert Lücken nur
   assert.strictEqual(app.run("dailyNumericValues(itemTree.findById('weight'), '2026-11-24', 3).size"), 2);
   const chart = app.run("renderNumericChart(itemTree.findById('weight'), 7)");
   assert.strictEqual((chart.match(/<circle /g) || []).length, 2);
+  const axisNumbers = [...chart.matchAll(/class="stat-axis" x="42"[^>]*>([^<]+)<\/text>/g)].map(([, label]) => label);
+  assert.ok(axisNumbers.length >= 2 && axisNumbers.every(label => /^-?\d+$/.test(label)));
   const pathData = chart.match(/class="stat-line" d="([^"]+)"/)[1];
   assert.strictEqual((pathData.match(/L/g) || []).length, 2);
+  app.run("uiState.statisticsMode = 'numbers'");
   const statistics = app.run('renderStatisticsView()');
   assert.ok(statistics.includes('linear interpoliert'));
   assert.ok(statistics.includes('Ø 72 · Min 70 · Max 74 · letzter Wert 74'));
@@ -500,6 +523,9 @@ test('Statistik: Zeitraum und Zahlen-Tracker sind auswählbar', () => {
     makeItem('second', { title: 'Zweiter Wert', order: 1, trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 20 }] }),
   ]);
   app.click({ a: 'view', id: 'history' });
+  assert.strictEqual(app.run('uiState.statisticsMode'), 'tasks');
+  app.click({ a: 'statistics-mode', id: 'numbers' });
+  assert.strictEqual(app.run('uiState.statisticsMode'), 'numbers');
   app.click({ a: 'statistics-range', id: '7' });
   assert.strictEqual(app.run('uiState.statisticsRangeDays'), 7);
   const stats = app.run('renderStatisticsView()');
@@ -507,6 +533,8 @@ test('Statistik: Zeitraum und Zahlen-Tracker sind auswählbar', () => {
   app.fire('change', { target: { id: 'statistics-tracker', value: 'second' } });
   assert.strictEqual(app.run('uiState.statisticsTrackerId'), 'second');
   assert.ok(app.run('renderStatisticsView()').includes('Zweiter Wert'));
+  app.click({ a: 'statistics-mode', id: 'tasks' });
+  assert.ok(app.run('renderStatisticsView()').includes('Tasks · erledigt und erfasst'));
 });
 
 // ---------- Bearbeiten-Fenster ----------

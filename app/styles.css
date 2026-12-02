@@ -79,6 +79,8 @@ small{color:var(--mu)}
 .swipe-offsets .bt,.swipe-actions .bt{flex:1}
 .swipe-actions{justify-content:flex-end}
 .ft{margin:20px 0 16px;text-align:center}
+.stat-modes{display:flex;gap:6px;margin:0 0 16px}
+.stat-modes .bt{flex:1}
 .stat-controls,.stat-section{margin:0 0 22px}
 .stat-section h2{font-size:18px;margin:18px 0 8px}
 .stat-day{margin:0 0 16px}

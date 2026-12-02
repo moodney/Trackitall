@@ -114,6 +114,11 @@ const actionHandlers = {
     uiState.statisticsRangeDays = range;
     return Refresh.FULL;
   },
+  'statistics-mode': ({ id }) => {
+    if (!['tasks', 'numbers'].includes(id)) return Refresh.NONE;
+    uiState.statisticsMode = id;
+    return Refresh.FULL;
+  },
   'swipe-offset': ({ id, dataset }) => {
     if (uiState.swipeMenuItemId !== id || !itemTree.findById(id)) return Refresh.NONE;
     const days = Number(dataset.days);

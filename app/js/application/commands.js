@@ -301,12 +301,17 @@ class ItemCommands {
   removeEntry(id, timestamp) {
     const item = this.find(id);
     if (!item) return false;
+    const removedEntry = (item.trackerEntries || []).find(entry => entry.timestamp === timestamp);
+    if (!removedEntry) return false;
     item.trackerEntries = (item.trackerEntries || []).filter(entry => entry.timestamp !== timestamp);
     const todayIsoDate = this.clock.todayIsoDate();
-    const entriesToday = item.trackerEntries.filter(entry => isoDateOfTimestamp(entry.timestamp) === todayIsoDate);
-    const stillCompleted = item.trackerType === 'bool' ? entriesToday.some(entry => entry.value === true) : entriesToday.length > 0;
+    const entryDate = isoDateOfTimestamp(removedEntry.timestamp);
+    const remainingEntriesOnDate = item.trackerEntries.filter(entry => isoDateOfTimestamp(entry.timestamp) === entryDate);
+    const stillCompleted = item.trackerType === 'bool'
+      ? remainingEntriesOnDate.some(entry => entry.value === true)
+      : remainingEntriesOnDate.length > 0;
     if (scheduleOf(item).isRecurring && (hasQuickEntryTracker(item) || item.trackerType === 'bool') && !stillCompleted) {
-      item.completionDates = completionDatesOf(item).filter(date => date !== todayIsoDate);
+      item.completionDates = completionDatesOf(item).filter(date => date !== entryDate);
     }
     this.commit(item);
     return true;

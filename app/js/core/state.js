@@ -17,6 +17,7 @@ class ItemStore {
 class UiState {
   constructor() {
     this.activeView = 'tree';       // 'tree', 'prio', 'day' oder 'history'
+    this.statisticsMode = 'tasks';  // 'tasks' oder 'numbers'
     this.statisticsRangeDays = 30;  // Zeitraum für den Zahlenvergleich
     this.statisticsTrackerId = '';  // ausgewählter Zahlen-Tracker
     this.swipeMenuItemId = null;    // Item mit offenem Wisch-Menü
