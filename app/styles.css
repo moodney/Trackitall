@@ -75,3 +75,14 @@ small{color:var(--mu)}
 .skipped .tt{color:var(--mu)}
 .cat .tt{font-weight:600}
 .ft{margin:20px 0 16px;text-align:center}
+.stat-controls,.stat-section{margin:0 0 22px}
+.stat-section h2{font-size:18px;margin:18px 0 8px}
+.stat-day{margin:0 0 16px}
+.stat-day h3{font-size:16px;text-transform:capitalize;margin:14px 0 4px}
+.stat-day h3 small{font-weight:400;text-transform:none}
+.stat-summary{color:var(--tx);margin:8px 0}
+.stat-chart{display:block;width:100%;height:auto;overflow:visible}
+.stat-grid{fill:none;stroke:var(--ln);stroke-width:1}
+.stat-line{fill:none;stroke:var(--ac);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.stat-dot{fill:var(--or);stroke:var(--sf);stroke-width:1.5}
+.stat-axis{fill:var(--mu);font-size:10px}

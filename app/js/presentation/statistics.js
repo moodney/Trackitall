@@ -1,0 +1,150 @@
+import { escapeHtml, itemStore, uiState } from '../core/state.js';
+import { addDays, clock, isoDateOfTimestamp } from '../domain/date.js';
+import { itemTree, isCategory } from '../domain/tree.js';
+import { completionDatesOf } from '../domain/schedules.js';
+import { renderBadge } from './rows.js';
+
+const STATISTICS_RANGES = [7, 30, 90];
+const selectedRange = () => STATISTICS_RANGES.includes(uiState.statisticsRangeDays) ? uiState.statisticsRangeDays : 30;
+const entriesOn = (item, date) => (item.trackerEntries || [])
+  .filter(entry => isoDateOfTimestamp(entry.timestamp) === date);
+
+function fulfilledRecordOn(item, date) {
+  if (isCategory(item)) return null;
+  const entries = entriesOn(item, date);
+  if (item.trackerType === 'bool') {
+    const latest = entries.slice().sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
+    return latest && latest.value === true ? [latest] : null;
+  }
+  if (['num', 'text', 'enum'].includes(item.trackerType)) return entries.length ? entries : null;
+  if (!completionDatesOf(item).includes(date)) return null;
+  return item.intervalDays > 0 || item.weeklyTarget > 0 || item.completed ? [] : null;
+}
+
+function renderDailyItem(item, records) {
+  const values = records.length
+    ? records.map(entry => renderBadge(escapeHtml(entry.value === true ? 'Ja' : entry.value === false ? 'Nein' : entry.value))).join('')
+    : '';
+  return `<div class="row done" data-a="open" data-id="${escapeHtml(item.id)}" data-long="open"><span class="tt">${escapeHtml(item.title)}</span>${values}</div>`;
+}
+
+function dayHeading(date, today) {
+  if (date === today) return 'Heute';
+  if (date === addDays(-1, today)) return 'Gestern';
+  const day = new Date(`${date}T12:00:00`);
+  return `${day.toLocaleDateString('de-DE', { weekday: 'long' })}, ${day.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
+}
+
+function renderDailyHistory(rangeDays) {
+  const today = clock.todayIsoDate();
+  const order = new Map(itemTree.depthFirstIds().map((id, index) => [id, index]));
+  const groups = [];
+  for (let offset = 0; offset < rangeDays; offset++) {
+    const date = addDays(-offset, today);
+    const items = itemStore.items
+      .map(item => ({ item, records: fulfilledRecordOn(item, date) }))
+      .filter(result => result.records !== null)
+      .sort((a, b) => order.get(a.item.id) - order.get(b.item.id));
+    if (!items.length) continue;
+    groups.push(`<section class="stat-day"><h3>${dayHeading(date, today)} <small>${date}</small></h3>${items.map(({ item, records }) => renderDailyItem(item, records)).join('')}</section>`);
+  }
+  return groups.length ? groups.join('') : '<p class="em">Im gewählten Zeitraum wurden keine erfüllten Items erfasst.</p>';
+}
+
+const numericTrackers = () => itemStore.items.filter(item => item.trackerType === 'num');
+
+function dailyNumericValues(item, startDate, dayCount) {
+  const byDate = new Map();
+  for (const entry of item.trackerEntries || []) {
+    const date = isoDateOfTimestamp(entry.timestamp);
+    if (date < startDate || date >= addDays(dayCount, startDate)) continue;
+    const rawValue = String(entry.value).trim();
+    const value = rawValue ? Number(rawValue) : Number.NaN;
+    if (!Number.isFinite(value)) continue;
+    byDate.set(date, [...(byDate.get(date) || []), value]);
+  }
+  return new Map([...byDate].map(([date, values]) => [date, values.reduce((sum, value) => sum + value, 0) / values.length]));
+}
+
+function periodAverage(item, startDate, dayCount) {
+  const values = dailyNumericValues(item, startDate, dayCount);
+  const entries = [...values.values()];
+  return entries.length ? entries.reduce((sum, value) => sum + value, 0) / entries.length : null;
+}
+
+const shortDate = date => `${date.slice(8)}.${date.slice(5, 7)}.`;
+const displayNumber = value => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(value);
+
+function renderNumericChart(item, rangeDays) {
+  const today = clock.todayIsoDate();
+  const start = addDays(1 - rangeDays, today);
+  const actual = dailyNumericValues(item, start, rangeDays);
+  if (!actual.size) return '<p class="em">In diesem Zeitraum gibt es keine Zahlenwerte.</p>';
+
+  const days = Array.from({ length: rangeDays }, (_, index) => addDays(index, start));
+  const known = days.map((date, index) => actual.has(date) ? { index, value: actual.get(date) } : null).filter(Boolean);
+  const values = known.map(point => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const padding = max === min ? Math.max(Math.abs(max) * 0.1, 1) : (max - min) * 0.12;
+  const lower = min - padding;
+  const upper = max + padding;
+  const x = index => 48 + (index / Math.max(1, rangeDays - 1)) * 300;
+  const y = value => 145 - ((value - lower) / (upper - lower)) * 125;
+
+  const linePoints = [];
+  for (let index = known[0].index; index <= known[known.length - 1].index; index++) {
+    if (actual.has(days[index])) {
+      linePoints.push({ index, value: actual.get(days[index]) });
+      continue;
+    }
+    let before = null;
+    let after = null;
+    for (const point of known) {
+      if (point.index < index) before = point;
+      else if (point.index > index) { after = point; break; }
+    }
+    if (before && after) {
+      const progress = (index - before.index) / (after.index - before.index);
+      linePoints.push({ index, value: before.value + (after.value - before.value) * progress });
+    }
+  }
+  const path = linePoints.map((point, index) => `${index ? 'L' : 'M'}${x(point.index).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ');
+  const dots = known.map(point => `<circle class="stat-dot" cx="${x(point.index).toFixed(1)}" cy="${y(point.value).toFixed(1)}" r="3"><title>${days[point.index]}: ${displayNumber(point.value)}</title></circle>`).join('');
+  const tickIndexes = [...new Set([0, Math.round((rangeDays - 1) / 3), Math.round((rangeDays - 1) * 2 / 3), rangeDays - 1])];
+  const labels = tickIndexes.map(index => `<text class="stat-axis" x="${x(index).toFixed(1)}" y="169" text-anchor="middle">${shortDate(days[index])}</text>`).join('');
+  const axisLabels = [upper, (upper + lower) / 2, lower].map((value, index) =>
+    `<text class="stat-axis" x="42" y="${[23, 85, 148][index]}" text-anchor="end">${displayNumber(value)}</text>`).join('');
+  return `<svg class="stat-chart" viewBox="0 0 376 180" role="img" aria-label="Messwerte von ${start} bis ${today}"><path class="stat-grid" d="M48 20H348 M48 82H348 M48 145H348"/><path class="stat-line" d="${path}"/>${dots}${labels}${axisLabels}</svg>`;
+}
+
+function renderNumericStatistics(rangeDays) {
+  const trackers = numericTrackers();
+  if (!trackers.length) return '<section class="stat-section"><h2>Zahlenwerte</h2><p class="em">Noch keine Zahlen-Tracker vorhanden.</p></section>';
+
+  const selected = trackers.find(item => item.id === uiState.statisticsTrackerId) || trackers[0];
+  uiState.statisticsTrackerId = selected.id;
+  const today = clock.todayIsoDate();
+  const currentStart = addDays(1 - rangeDays, today);
+  const previousStart = addDays(1 - (2 * rangeDays), today);
+  const currentAverage = periodAverage(selected, currentStart, rangeDays);
+  const previousAverage = periodAverage(selected, previousStart, rangeDays);
+  const delta = currentAverage === null || previousAverage === null ? ''
+    : ` · Veränderung ${currentAverage - previousAverage >= 0 ? '+' : ''}${displayNumber(currentAverage - previousAverage)}`;
+  const comparison = currentAverage === null
+    ? 'Keine Messwerte im aktuellen Zeitraum.'
+    : `Ø ${displayNumber(currentAverage)}${previousAverage === null ? ' · kein Vergleichswert im vorherigen Zeitraum' : ` · vorher Ø ${displayNumber(previousAverage)}${delta}`}`;
+  const options = trackers.map(item => `<option value="${escapeHtml(item.id)}"${item.id === selected.id ? ' selected' : ''}>${escapeHtml(item.title)}</option>`).join('');
+  return `<section class="stat-section"><h2>Zahlenwerte</h2><label>Tracker<select id="statistics-tracker">${options}</select></label><p class="stat-summary">${comparison}</p>${renderNumericChart(selected, rangeDays)}<small>Kurvenlücken zwischen Messwerten sind linear interpoliert. Kennzahlen verwenden ausschließlich erfasste Werte.</small></section>`;
+}
+
+function renderStatisticsView() {
+  const rangeDays = selectedRange();
+  const rangeButtons = STATISTICS_RANGES.map(days => `<button class="bt${days === rangeDays ? ' p' : ''}" data-a="statistics-range" data-id="${days}">${days} Tage</button>`).join('');
+  return `<div class="stat-controls"><b>Zeitraum</b><div class="ln">${rangeButtons}</div></div><section class="stat-section"><h2>Erledigt und erfasst</h2>${renderDailyHistory(rangeDays)}</section>${renderNumericStatistics(rangeDays)}`;
+}
+
+export {
+  STATISTICS_RANGES, fulfilledRecordOn, renderDailyHistory, numericTrackers,
+  dailyNumericValues, periodAverage, renderNumericChart, renderNumericStatistics, renderStatisticsView,
+};

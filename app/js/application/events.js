@@ -3,7 +3,6 @@ import { historyNavigator } from './history.js';
 import { dispatchAction, closeSheet, inputEditors, changeEditors, onFieldEvent } from './actions.js';
 import { longPress, dragSorter, ENTER_KEY_ACTIONS } from './gestures.js';
 import { renderApp } from '../presentation/app-view.js';
-import { clock } from '../domain/date.js';
 
 function bindEvents() {
 addEventListener('hashchange', () => {
@@ -50,8 +49,8 @@ document.addEventListener('click', event => {
 document.addEventListener('input', onFieldEvent(inputEditors));
 document.addEventListener('change', onFieldEvent(changeEditors));
 document.addEventListener('change', event => {
-  if (event.target.id !== 'history-date') return;
-  uiState.historyDate = event.target.value || clock.todayIsoDate();
+  if (event.target.id !== 'statistics-tracker') return;
+  uiState.statisticsTrackerId = event.target.value;
   renderApp();
 });
 document.addEventListener('keydown', event => {

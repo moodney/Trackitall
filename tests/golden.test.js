@@ -56,7 +56,7 @@ function capture() {
     snapshots[`${name}:list`] = list.innerHTML;
     snapshots[`${name}:bar`] = bar.innerHTML;
   };
-  ['tree', 'prio', 'day'].forEach(view => {
+  ['tree', 'prio', 'day', 'history'].forEach(view => {
     renderState(`${view}`, `uiState.activeView = '${view}'; uiState.showPaused = false; uiState.showCompleted = false`);
     renderState(`${view}-all`, `uiState.activeView = '${view}'; uiState.showPaused = true; uiState.showCompleted = true`);
   });

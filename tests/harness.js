@@ -17,6 +17,7 @@ const moduleFiles = [
   'js/application/commands.js',
   'js/presentation/tracker-fields.js',
   'js/presentation/rows.js',
+  'js/presentation/statistics.js',
   'js/application/history.js',
   'js/presentation/list-views.js',
   'js/presentation/sheet-view.js',

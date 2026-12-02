@@ -8,7 +8,7 @@ app/styles.css                App-Styles
 app/js/core/                  Flüchtiger Anwendungszustand und gemeinsame Helfer
 app/js/domain/                Datum, Baum, Zeitpläne und Tagesagenda
 app/js/infrastructure/        Lokale Speicherung, Migration und Backups
-app/js/application/           Befehle, Aktionen, Navigation, Gesten und Ereignisse
+app/js/application/            Befehle, Aktionen, Navigation, Gesten und Ereignisse
 app/js/presentation/          Zeilen, Listen, Bearbeiten-Fenster und Seitenaufbau
 index.html                    GitHub-Pages-Einstieg mit Weiterleitung zur App
 docs/requirements.md          Requirements mit Status (Quelle der Wahrheit für das Was)
@@ -32,5 +32,5 @@ node --experimental-vm-modules tests/module-smoke.test.js app/items.html
 
 ## Regeln
 
-- Vor jeder Änderung und vor jeder Veröffentlichung beide Tests ausführen.
+- Vor jeder Änderung und vor jeder Veröffentlichung alle Tests ausführen.
 - Eine Anforderung ändert sich zuerst in `docs/requirements.md`, dann im Code, dann in den Tests.

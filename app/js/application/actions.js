@@ -2,7 +2,6 @@
    Jede Aktion ist ein Eintrag in actionHandlers. Ein Handler ändert Zustand über
    Commands und meldet zurück, was neu gezeichnet werden soll. */
 import { $, itemStore, uiState } from '../core/state.js';
-import { clock } from '../domain/date.js';
 import { itemTree, ItemKind } from '../domain/tree.js';
 import { isClosed } from '../domain/schedules.js';
 import { todayAgenda } from '../domain/agenda.js';
@@ -89,9 +88,14 @@ const toggleFilter = field => () => { uiState[field] = !uiState[field]; saveView
 const actionHandlers = {
   view: ({ id }) => {
     uiState.activeView = id;
-    if (id === 'history' && !uiState.historyDate) uiState.historyDate = clock.todayIsoDate();
     uiState.resetViewScope();
     saveViewPreferences();
+    return Refresh.FULL;
+  },
+  'statistics-range': ({ id }) => {
+    const range = Number(id);
+    if (![7, 30, 90].includes(range)) return Refresh.NONE;
+    uiState.statisticsRangeDays = range;
     return Refresh.FULL;
   },
   fp: toggleFilter('showPaused'),

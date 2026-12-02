@@ -17,7 +17,8 @@ class ItemStore {
 class UiState {
   constructor() {
     this.activeView = 'tree';       // 'tree', 'prio', 'day' oder 'history'
-    this.historyDate = '';          // Datum für die Tageshistorie
+    this.statisticsRangeDays = 30;  // gemeinsamer Zeitraum für Tagesverlauf und Zahlen
+    this.statisticsTrackerId = '';  // ausgewählter Zahlen-Tracker
     this.showPaused = false;        // pausierte Items anzeigen
     this.showCompleted = false;     // erledigte Items anzeigen
     this.zoomStack = [];            // IDs der fokussierten Knoten, zuletzt = aktuell
