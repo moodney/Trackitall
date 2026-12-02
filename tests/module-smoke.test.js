@@ -8,6 +8,8 @@ const htmlPath = path.resolve(process.argv[2] || 'app/items.html');
 const appDirectory = path.dirname(htmlPath);
 const html = fs.readFileSync(htmlPath, 'utf8');
 assert.match(html, /<script type="module" src="\.\/js\/main\.js"><\/script>/);
+assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\/favicon\.svg">/);
+assert.ok(fs.existsSync(path.join(appDirectory, 'favicon.svg')), 'Favicon fehlt');
 
 const elements = new Map();
 const element = () => new Proxy({ classList: { toggle() {} }, style: { setProperty() {} } }, {
