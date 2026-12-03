@@ -52,8 +52,8 @@ test('isDone: Intervall-Aufgabe zählt nur Erledigung von heute', () => {
 });
 test('isDone: Zahl-Tracking zählt Eintrag von heute', () => {
   const app = appWith([
-    makeItem('a', { trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 1 }] }),
-    makeItem('b', { trackerType: 'num', trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: 1 }] }),
+    makeItem('a', { trackerType: 'num', intervalDays: 1, completionDates: ['2026-11-26'], trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: 1 }] }),
+    makeItem('b', { trackerType: 'num', intervalDays: 1, trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: 1 }] }),
   ]);
   assert.strictEqual(app.run("isCompleted(itemTree.findById('a'))"), true);
   assert.strictEqual(app.run("isCompleted(itemTree.findById('b'))"), false);
@@ -256,6 +256,15 @@ test('Aktion qsave: Zahl wird gespeichert und zählt als Erledigung', () => {
   assert.deepStrictEqual(app.item('n').completionDates, ['2026-11-26']);
   assert.strictEqual(app.run('uiState.quickEntryItemId'), null);
 });
+test('Tracking-Typ Zahl ohne Wiederholung bleibt einmalig erledigt', () => {
+  const app = appWith([makeItem('n', { trackerType: 'num' })]);
+  assert.strictEqual(app.run("commands.recordEntry('n', '42')"), true);
+  const timestamp = app.item('n').trackerEntries[0].timestamp;
+  app.setNow('2026-11-27T10:00:00');
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('n'))"), true);
+  app.run(`commands.removeEntry('n', '${timestamp}')`);
+  assert.strictEqual(app.run("isCompleted(itemTree.findById('n'))"), false);
+});
 test('Aktion rmq: heutigen Eintrag löschen nimmt Erledigung zurück', () => {
   const app = appWith([makeItem('n', {
     trackerType: 'num', intervalDays: 1, completionDates: ['2026-11-26'],
@@ -357,10 +366,15 @@ test('Aktion zoom: legt Ebene auf den Stapel und setzt Hash', () => {
 });
 
 // ---------- Zeitplan-Strategien ----------
-test('Zeitplan: passende Strategie je Item', () => {
-  const app = appWith([makeItem('cat', { kind: 'category' }), makeItem('w', { weeklyTarget: 2 }), makeItem('i', { intervalDays: 2 }), makeItem('q', { trackerType: 'num' }), makeItem('o')]);
-  const names = ['cat', 'w', 'i', 'q', 'o'].map(id => app.run(`scheduleOf(itemTree.findById('${id}')).constructor.name`));
-  assert.deepStrictEqual(names, ['CategorySchedule', 'WeeklyGoalSchedule', 'IntervalSchedule', 'EntryTrackedSchedule', 'OnceSchedule']);
+test('Zeitplan: nur Intervall und Wochenziel machen ein Item wiederkehrend', () => {
+  const app = appWith([
+    makeItem('cat', { kind: 'category' }), makeItem('w', { weeklyTarget: 2 }), makeItem('i', { intervalDays: 2 }),
+    makeItem('num', { trackerType: 'num' }), makeItem('text', { trackerType: 'text' }),
+    makeItem('enum', { trackerType: 'enum' }), makeItem('bool'),
+  ]);
+  const names = ['cat', 'w', 'i', 'num', 'text', 'enum', 'bool']
+    .map(id => app.run(`scheduleOf(itemTree.findById('${id}')).constructor.name`));
+  assert.deepStrictEqual(names, ['CategorySchedule', 'WeeklyGoalSchedule', 'IntervalSchedule', 'OnceSchedule', 'OnceSchedule', 'OnceSchedule', 'OnceSchedule']);
 });
 test('Zeitplan: Strategie arbeitet mit eingespeister Uhr', () => {
   const app = appWith([]);
@@ -376,12 +390,12 @@ test('Persistenz: alte Daten (Array unter orgapp.v1) werden geladen und migriert
   assert.strictEqual(app.item('a').postponedUntil, '2026-11-27');
   assert.strictEqual('postponed' in app.item('a'), false);
 });
-test('Persistenz: Speichern schreibt Version 2, die älteren Schlüssel bleiben unberührt', () => {
+test('Persistenz: Speichern schreibt Version 3, die älteren Schlüssel bleiben unberührt', () => {
   const raw = JSON.stringify(legacyBackup);
   const app = createApp(THURSDAY, { 'orgapp.v1': raw });
   app.run('itemStore.notifyChanged()');
   const saved = JSON.parse(app.storage.get('orgapp.items.v2'));
-  assert.deepStrictEqual([saved.schemaVersion, saved.items.length], [2, 2]);
+  assert.deepStrictEqual([saved.schemaVersion, saved.items.length], [3, 2]);
   assert.strictEqual(app.storage.get('orgapp.v1'), raw);
   assert.strictEqual(app.storage.has('orgapp.items'), false);
 });
@@ -402,6 +416,36 @@ test('Migration 1 nach 2: Felder, Eintragsform und Kategorie werden übernommen,
   assert.strictEqual(app.item('c').kind, 'category');
   assert.strictEqual(app.storage.get('orgapp.items'), JSON.stringify(v1));
 });
+test('Migration 2 nach 3: Tracking wird Standard und bestehende Antwort erhält Einmal-Status', () => {
+  const app = createApp(THURSDAY);
+  app.context.__payload = { schemaVersion: 2, items: [
+    { id: 'plain', title: 'Alt ohne Tracking', completed: false },
+    { id: 'yes', title: 'Alt Ja', trackerType: 'bool', trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: true }] },
+    { id: 'no', title: 'Alt Nein', trackerType: 'bool', trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: false }] },
+    { id: 'cat', title: 'Kategorie', kind: 'category' },
+  ] };
+  const migrated = app.json('backupService.parseJson(JSON.stringify(__payload))');
+  assert.deepStrictEqual(migrated.map(item => item.trackerType || ''), ['bool', 'bool', 'bool', '']);
+  assert.deepStrictEqual(migrated.map(item => [item.completed || false, item.skippedOn || '']), [
+    [false, ''], [true, ''], [false, '2026-11-25'], [false, ''],
+  ]);
+});
+test('Migration 2 nach 3: Erledigt und übersprungen bleiben bei Wiederholungen bedienbar', () => {
+  const app = createApp(THURSDAY);
+  app.context.__payload = { schemaVersion: 2, items: [
+    { id: 'done', title: 'Erledigt', intervalDays: 1, completionDates: ['2026-11-26'] },
+    { id: 'skipped', title: 'Übersprungen', intervalDays: 1, skippedOn: '2026-11-26' },
+  ] };
+  app.setItems(app.json('backupService.parseJson(JSON.stringify(__payload))'));
+  app.click({ a: 'done', id: 'done' });
+  app.click({ a: 'done', id: 'skipped' });
+  assert.deepStrictEqual([
+    app.run("isCompleted(itemTree.findById('done'))"),
+    app.run("isSkipped(itemTree.findById('done'))"),
+    app.run("isCompleted(itemTree.findById('skipped'))"),
+    app.run("isSkipped(itemTree.findById('skipped'))"),
+  ], [false, true, false, false]);
+});
 test('Persistenz: kaputte Daten werden als Kopie aufgehoben', () => {
   const app = createApp(THURSDAY, { 'orgapp.items': '{kaputt' });
   assert.deepStrictEqual(app.json('itemStore.items'), []);
@@ -416,7 +460,7 @@ test('Migration: unbekannte Version, ungültige Items und Unsinn werden abgelehn
 test('Backup: Export und Import im neuen und im alten Array-Format', () => {
   const app = appWith([makeItem('a', { intervalDays: 2 })]);
   const exported = app.run('backupService.exportJson(itemStore.items)');
-  assert.strictEqual(JSON.parse(exported).schemaVersion, 2);
+  assert.strictEqual(JSON.parse(exported).schemaVersion, 3);
   assert.strictEqual(app.json(`backupService.parseJson(${JSON.stringify(exported)})`)[0].intervalDays, 2);
   assert.strictEqual(app.json(`backupService.parseJson(${JSON.stringify(JSON.stringify(legacyBackup))})`).length, 2);
 });
@@ -461,7 +505,7 @@ test('Befehl createItem: trimmt, lehnt leere Titel ab, hängt ans Ende, legt Kat
   assert.strictEqual(app.run("commands.createItem('   ', null)"), null);
   const first = app.json("commands.createItem('  Neu  ', null)");
   const second = app.json("commands.createItem('Rubrik', null, 'category')");
-  assert.deepStrictEqual([first.title, first.order, second.order, second.kind], ['Neu', 5, 6, 'category']);
+  assert.deepStrictEqual([first.title, first.order, first.trackerType, second.order, second.kind, second.trackerType], ['Neu', 5, 'bool', 6, 'category', '']);
 });
 test('Befehl moveWithinSiblings: tauscht Nachbarn, Grenzen bleiben stehen', () => {
   const app = appWith([makeItem('a'), makeItem('b', { order: 1 }), makeItem('c', { order: 2 })]);
@@ -490,6 +534,14 @@ test('Eingabefelder: input speichert, change rendert neu, Wochenziel und Interva
   app.fire('input', { target: { dataset: { f: 'title' }, value: 'Neuer Titel' } });
   app.fire('change', { target: { dataset: { f: 'wk' }, value: '9' } });
   assert.deepStrictEqual([app.item('a').title, app.item('a').weeklyTarget, app.item('a').intervalDays], ['Neuer Titel', 7, 0]);
+});
+test('Tracking: Ja/Nein ist Standard und Kein Tracking ist keine Auswahl mehr', () => {
+  const app = appWith([makeItem('a')]);
+  const body = app.run("renderTrackingBody({ item: itemTree.findById('a') })");
+  assert.ok(body.includes('<option value="bool" selected>Ja/Nein</option>'));
+  assert.ok(!body.includes('Kein Tracking'));
+  app.run("commands.setTrackerType('a', '')");
+  assert.strictEqual(app.item('a').trackerType, 'bool');
 });
 test('Eingabe: Enter löst die zugehörige Aktion aus', () => {
   const app = appWith([]);
@@ -668,8 +720,8 @@ test('Alles auf- und zuklappen: wirkt auf den sichtbaren Bereich', () => {
 });
 
 // ---------- Listenlogik: Ja/Nein, Pause durch Score, Erledigte ----------
-test('Ja/Nein: Zyklus leer, Ja, Nein, leer; Nein fehlt in der Heute-Liste', () => {
-  const app = appWith([makeItem('b', { trackerType: 'bool', plannedForDate: '2026-11-26' })]);
+test('Ja/Nein mit Wiederholung: täglicher Zyklus leer, Ja, Nein, leer', () => {
+  const app = appWith([makeItem('b', { trackerType: 'bool', intervalDays: 1, plannedForDate: '2026-11-26' })]);
   const state = () => app.json("[(itemTree.findById('b').trackerEntries || []).map(entry => entry.value), isCompleted(itemTree.findById('b')), isSkipped(itemTree.findById('b')), todayAgenda.openItems().length]");
   assert.deepStrictEqual(state()[3], 1);
   app.click({ a: 'done', id: 'b' });
@@ -678,6 +730,20 @@ test('Ja/Nein: Zyklus leer, Ja, Nein, leer; Nein fehlt in der Heute-Liste', () =
   assert.deepStrictEqual(state(), [[false], false, true, 0]);
   app.click({ a: 'done', id: 'b' });
   assert.deepStrictEqual(state(), [[], false, false, 1]);
+});
+test('Ja/Nein ohne Wiederholung: Status bleibt bestehen und durchläuft offen, Ja, Nein, offen', () => {
+  const app = appWith([makeItem('once', { trackerType: 'bool' })]);
+  const state = () => app.json("[itemTree.findById('once').completed, isSkipped(itemTree.findById('once'))]");
+  app.click({ a: 'done', id: 'once' });
+  assert.deepStrictEqual(state(), [true, false]);
+  app.setNow('2026-11-27T10:00:00');
+  assert.deepStrictEqual(state(), [true, false]);
+  app.click({ a: 'done', id: 'once' });
+  assert.deepStrictEqual(state(), [false, true]);
+  app.setNow('2026-11-28T10:00:00');
+  assert.deepStrictEqual(state(), [false, true]);
+  app.click({ a: 'done', id: 'once' });
+  assert.deepStrictEqual(state(), [false, false]);
 });
 test('Ja/Nein mit Wiederholung: Erledigung folgt der Antwort', () => {
   const app = appWith([makeItem('d', { trackerType: 'bool', intervalDays: 1 })]);
@@ -768,8 +834,8 @@ test('Überspringen: Aufgabe läuft offen, erledigt, übersprungen, offen und bl
 });
 test('Überspringen: Wiederholungen nur für heute, übersprungene fehlen in der Heute-Liste', () => {
   const app = appWith([
-    makeItem('today', { intervalDays: 1, skippedOn: '2026-11-26' }),
-    makeItem('yesterday', { order: 1, intervalDays: 1, skippedOn: '2026-11-25' }),
+    makeItem('today', { intervalDays: 1, trackerEntries: [{ timestamp: '2026-11-26T08:00:00.000Z', value: false }] }),
+    makeItem('yesterday', { order: 1, intervalDays: 1, trackerEntries: [{ timestamp: '2026-11-25T08:00:00.000Z', value: false }] }),
     makeItem('once', { order: 2, skippedOn: '2026-11-20', plannedForDate: '2026-11-26' }),
   ]);
   const skipped = ['today', 'yesterday', 'once'].map(id => app.run(`isSkipped(itemTree.findById('${id}'))`));
@@ -778,13 +844,13 @@ test('Überspringen: Wiederholungen nur für heute, übersprungene fehlen in der
 });
 test('Überspringen: Wiederholung wechselt offen, erledigt, übersprungen und räumt die Erledigung ab', () => {
   const app = appWith([makeItem('r', { intervalDays: 2, completionDates: ['2026-11-20'] })]);
-  const state = () => app.json("[itemTree.findById('r').completionDates, itemTree.findById('r').skippedOn]");
+  const state = () => app.json("[itemTree.findById('r').completionDates, isSkipped(itemTree.findById('r'))]");
   app.click({ a: 'done', id: 'r' });
-  assert.deepStrictEqual(state(), [['2026-11-20', '2026-11-26'], '']);
+  assert.deepStrictEqual(state(), [['2026-11-20', '2026-11-26'], false]);
   app.click({ a: 'done', id: 'r' });
-  assert.deepStrictEqual(state(), [['2026-11-20'], '2026-11-26']);
+  assert.deepStrictEqual(state(), [['2026-11-20'], true]);
   app.click({ a: 'done', id: 'r' });
-  assert.deepStrictEqual(state(), [['2026-11-20'], '']);
+  assert.deepStrictEqual(state(), [['2026-11-20'], false]);
 });
 test('Überspringen: Zahl-Tracker mit Nein, Rückgängig und Eintrag hebt das Überspringen auf', () => {
   const app = appWith([makeItem('n', { trackerType: 'num', plannedForDate: '2026-11-26' })]);

@@ -42,10 +42,13 @@ class Schedule {
   }
   get isRecurring() { return false; }
   isCompleted() { return false; }
-  /* Übersprungen ("heute nicht"): pro Tag über skippedOn, bei Ja/Nein-Trackern gilt die Antwort Nein. */
+  /* Wiederkehrende Ja/Nein-Items behandeln Nein als Überspringen für heute. */
   isSkipped() {
-    if (this.item.trackerType === 'bool') return latestBooleanAnswerToday(this.item) === false;
-    return this.item.skippedOn === this.clock.todayIsoDate();
+    if (this.isRecurring && this.item.trackerType === 'bool') {
+      const answer = latestBooleanAnswerToday(this.item);
+      return answer === false || (answer === null && this.item.skippedOn === this.clock.todayIsoDate());
+    }
+    return this.isRecurring ? this.item.skippedOn === this.clock.todayIsoDate() : Boolean(this.item.skippedOn);
   }
   pressure() { return 0; }
   wantsAttentionToday() { return false; }
@@ -57,15 +60,6 @@ class CategorySchedule extends Schedule {
 class OnceSchedule extends Schedule {
   isCompleted() { return Boolean(this.item.completed); }
   isSkipped() { return Boolean(this.item.skippedOn); } // einmalige Aufgabe: dauerhaft
-}
-class EntryTrackedSchedule extends Schedule {
-  isCompleted() {
-    const todayIsoDate = this.clock.todayIsoDate();
-    return (this.item.trackerEntries || []).some(entry => toIsoDate(new Date(entry.timestamp)) === todayIsoDate);
-  }
-}
-class BooleanTrackedSchedule extends Schedule {
-  isCompleted() { return latestBooleanAnswerToday(this.item) === true; }
 }
 class RecurringSchedule extends Schedule {
   get isRecurring() { return true; }
@@ -97,20 +91,17 @@ function scheduleOf(item) {
   if (isCategory(item)) return new CategorySchedule(item, clock);
   if (item.weeklyTarget > 0) return new WeeklyGoalSchedule(item, clock);
   if (item.intervalDays > 0) return new IntervalSchedule(item, clock);
-  if (item.trackerType === 'bool') return new BooleanTrackedSchedule(item, clock);
-  if (hasQuickEntryTracker(item)) return new EntryTrackedSchedule(item, clock);
   return new OnceSchedule(item, clock);
 }
 
 const isCompleted = item => scheduleOf(item).isCompleted();
 const isSkipped = item => scheduleOf(item).isSkipped();
 const isClosed = item => isCompleted(item) || isSkipped(item);
-const isPlainTask = item => scheduleOf(item) instanceof OnceSchedule;
+const isPlainTask = item => scheduleOf(item) instanceof OnceSchedule && item.trackerType === 'bool';
 
 export {
   QUICK_ENTRY_TRACKERS, hasQuickEntryTracker, completionDatesOf, lastCompletionDateOf,
   WeekCalendar, countCompletionsInWeek, todaysEntriesOf, latestBooleanAnswerToday,
-  Schedule, CategorySchedule, OnceSchedule, EntryTrackedSchedule, BooleanTrackedSchedule,
-  RecurringSchedule, IntervalSchedule, WeeklyGoalSchedule, scheduleOf, isCompleted,
+  Schedule, CategorySchedule, OnceSchedule, RecurringSchedule, IntervalSchedule, WeeklyGoalSchedule, scheduleOf, isCompleted,
   isSkipped, isClosed, isPlainTask,
 };

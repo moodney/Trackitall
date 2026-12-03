@@ -1,9 +1,9 @@
 /* ==================== INFRASTRUCTURE: Speicher, Schema, Backup ==================== */
 import { itemStore } from '../core/state.js';
-import { addDays } from '../domain/date.js';
+import { addDays, isoDateOfTimestamp } from '../domain/date.js';
 import { ItemKind } from '../domain/tree.js';
 
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 const STORAGE_KEYS = Object.freeze({
   items: 'orgapp.items.v2',
   previousItems: 'orgapp.items', // Version 1: bleibt unberührt als Sicherheitskopie
@@ -13,8 +13,8 @@ const STORAGE_KEYS = Object.freeze({
 
 class InvalidBackupError extends Error {}
 
-/* Schemaversionen: 0 = nacktes Array von Items, 1 = { schemaVersion, items } mit kurzen Feldnamen,
-   2 = { schemaVersion, items } mit ausgeschriebenen Feldnamen und kind statt cat */
+/* Schemaversionen: 0 = nacktes Array, 1 = kurze Feldnamen, 2 = ausgeschriebene Feldnamen,
+   3 = Tracking-Typ Ja/Nein als Standard für Aufgaben ohne bisherigen Tracking-Typ */
 const V1_TO_V2_FIELD_NAMES = Object.freeze({
   parent: 'parentId', created: 'createdAt', modified: 'modifiedAt', due: 'dueDate', done: 'completed',
   day: 'plannedForDate', postUntil: 'postponedUntil', iv: 'intervalDays', wk: 'weeklyTarget',
@@ -29,6 +29,22 @@ function migrateItemFromV1ToV2(item) {
   }
   return migrated;
 }
+function migrateItemFromV2ToV3(item) {
+  if (item.kind === ItemKind.CATEGORY) return item;
+  const migrated = { ...item, trackerType: item.trackerType || 'bool' };
+  if (migrated.intervalDays > 0 || migrated.weeklyTarget > 0 || migrated.completed || migrated.skippedOn) return migrated;
+  const entries = migrated.trackerEntries || [];
+  if (migrated.trackerType === 'bool') {
+    const latest = entries.slice().sort((first, second) => second.timestamp.localeCompare(first.timestamp))[0];
+    if (latest && latest.value === true) migrated.completed = true;
+    else if (latest && latest.value === false && !Number.isNaN(new Date(latest.timestamp).getTime())) {
+      migrated.skippedOn = isoDateOfTimestamp(latest.timestamp);
+    }
+  } else if (['num', 'text', 'enum'].includes(migrated.trackerType) && entries.length) {
+    migrated.completed = true;
+  }
+  return migrated;
+}
 const createMigrations = () => [
   {
     fromVersion: 0,
@@ -37,6 +53,7 @@ const createMigrations = () => [
       (postponed && !item.postUntil ? { ...item, postUntil: addDays(1) } : item)),
   },
   { fromVersion: 1, toVersion: 2, migrate: items => items.map(migrateItemFromV1ToV2) },
+  { fromVersion: 2, toVersion: 3, migrate: items => items.map(migrateItemFromV2ToV3) },
 ];
 
 class SchemaMigrator {
@@ -159,7 +176,7 @@ itemStore.subscribe(items => itemRepository.save(items));
 
 export {
   CURRENT_SCHEMA_VERSION, STORAGE_KEYS, InvalidBackupError, V1_TO_V2_FIELD_NAMES,
-  migrateItemFromV1ToV2, createMigrations, SchemaMigrator, SafeStorage,
+  migrateItemFromV1ToV2, migrateItemFromV2ToV3, createMigrations, SchemaMigrator, SafeStorage,
   LocalStorageItemRepository, LocalStorageViewPreferences, BackupService,
   safeStorage, schemaMigrator, itemRepository, viewPreferences, backupService,
 };

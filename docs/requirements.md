@@ -50,14 +50,14 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 3.1.2 | Optional ein Due Date | umgesetzt |
 | 3.1.3 | Postpone unabhängig vom Due Date | umgesetzt |
 | 3.1.4 | Postponed Aufgaben erscheinen nicht in den aktuellen Aufgaben | umgesetzt |
-| 3.1.5 | **[neu]** Zustände offen → erledigt → übersprungen → offen (Tippen auf das Kästchen). Übersprungen ist „nicht erledigt, aber weg": bei einmaligen Aufgaben dauerhaft, bei Wiederholungen und Tracking nur für den heutigen Tag | umgesetzt |
-| 3.1.6 | **[neu]** Ein erledigter Parent erledigt alle Aufgaben-Kinder; Kategorien, Wiederholungen und Tracking-Items sind ausgenommen. Ein übersprungener Parent überspringt noch offene Kinder. Das Zurücknehmen wirkt nur auf das Item selbst | umgesetzt |
+| 3.1.5 | **[neu]** Zustände offen → erledigt → übersprungen → offen (Tippen auf das Kästchen). Übersprungen ist „nicht erledigt, aber weg": bei einmaligen Aufgaben dauerhaft, bei Wiederholungen nur für den heutigen Tag; der Tracking-Typ ändert die Dauer nicht | umgesetzt |
+| 3.1.6 | **[neu]** Ein erledigter Parent erledigt alle einmaligen Ja/Nein-Kinder; Kategorien, Wiederholungen und Zahl-, Text- oder Auswahl-Tracker sind ausgenommen. Ein übersprungener Parent überspringt noch offene Kinder. Das Zurücknehmen wirkt nur auf das Item selbst | umgesetzt |
 
 ### 3.2 Regelmäßige Aufgaben
 
 | ID | Anforderung | Status |
 |---|---|---|
-| 3.2.1 | Ein Item mit Intervall oder Wochenziel ist eine regelmäßige Aufgabe | umgesetzt |
+| 3.2.1 | Ein Item mit Intervall oder Wochenziel ist eine regelmäßige Aufgabe; ohne diese Wiederholung ist es einmalig, unabhängig vom Tracking-Typ | umgesetzt |
 | 3.2.2 | Für jede Erledigung wird ein Eintrag (Datum) gespeichert | umgesetzt |
 | 3.2.3 | Erledigungen dürfen nicht in der Zukunft liegen | umgesetzt |
 | 3.2.4 | Die letzte Erledigung bestimmt den Zustand | umgesetzt |
@@ -79,7 +79,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 
 | ID | Anforderung | Status |
 |---|---|---|
-| 4.1.1 | Ein Item kann Tracking-Container sein | umgesetzt |
+| 4.1.1 | Jedes Aufgaben-Item hat einen Tracking-Typ; Standard ist Ja/Nein. Tracking-Typ und Wiederholung sind unabhängig voneinander | umgesetzt |
 | 4.1.2 | Der Container definiert den Datentyp | umgesetzt |
 | 4.1.3 | Typen: Zahl, Text, Auswahl, Ja/Nein | umgesetzt |
 | 4.1.4 | Optionaler Zielwert | teilweise, siehe 2.2.3 |
@@ -89,9 +89,9 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 4.2.4 | Numerische Werte werden vollständig historisiert; vergangene Werte sind im Bearbeiten-Fenster unter Erledigungen nachtrag-, bearbeit- und löschbar, beim Löschen des letzten Werts eines Tages entfällt auch dessen Tracking-Erledigung | umgesetzt |
 | 4.2.5 | Tracking-Daten sind exportierbar (CSV als kopierbarer Text) | umgesetzt |
 | 4.2.6 | **[neu]** Zahlenwerte können mit frei gewähltem vergangenem Datum nachgetragen werden; Zukunfts- und ungültige Datumswerte sind ausgeschlossen | umgesetzt |
-| 4.3 | **[neu]** Direkteingabe ohne Bearbeiten-Fenster: Zahl, Text und Auswahl über „+" in der Zeile und in der ⚑-Liste. Ein Eintrag von heute zählt als erledigt, heutige Einträge sind löschbar (die Erledigung wird dabei zurückgenommen) | umgesetzt |
-| 4.4 | **[neu]** Ja/Nein pro Tag: leer → Ja → Nein → leer; jede Antwort ersetzt die von heute. Ja und Nein schreiben einen Eintrag. Nein zählt als übersprungen. Fragt jeden Tag neu. Ohne Tracking gibt es dagegen keine Ja/Nein-Antwort und keinen Tracking-Verlauf | umgesetzt |
-| 4.5 | **[neu]** Überspringen bei Zahl, Text und Auswahl: Button „Nein" in der Eingabezeile (nur ohne Eintrag von heute), Anzeige ✗, ein Tipp darauf hebt es auf, ein Eintrag hebt es ebenfalls auf. Es wird nichts in den Verlauf geschrieben | umgesetzt |
+| 4.3 | **[neu]** Direkteingabe ohne Bearbeiten-Fenster: Zahl, Text und Auswahl über „+" in der Zeile und in der ⚑-Liste. Bei einmaligen Items schließt der erste Eintrag die Aufgabe ab; bei Wiederholungen zählt er für den aktuellen Zeitraum. Löschen des letzten Eintrags nimmt die zugehörige Erledigung zurück | umgesetzt |
+| 4.4 | **[neu]** Ja/Nein speichert Antworten im Verlauf. Bei wiederkehrenden Items gilt täglich leer → Ja → Nein → leer; bei einmaligen Items bleibt der Status offen → Ja/erledigt → Nein/übersprungen → offen bestehen. Die Wiederholung, nicht der Tracking-Typ, steuert das Wiedererscheinen | umgesetzt |
+| 4.5 | **[neu]** Überspringen bei Zahl, Text und Auswahl: Button in der Eingabezeile (nur ohne Eintrag von heute), Anzeige ✗, ein Tipp darauf hebt es auf, ein Eintrag hebt es ebenfalls auf. Bei einmaligen Items bleibt das Überspringen bestehen, bei Wiederholungen nur heute. Es wird nichts in den Verlauf geschrieben | umgesetzt |
 
 ## 5. Gefühle und Themen
 

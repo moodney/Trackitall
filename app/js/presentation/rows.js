@@ -58,7 +58,8 @@ function renderQuickEntryRow(item, depth) {
     .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
   const entryRows = todaysEntries.map(entry =>
     `<div class="row" style="padding-left:${indentPx}px"><span style="flex:1">Heute: ${formatEntryValue(entry.value)}</span><button class="bt" data-a="rmq" data-id="${item.id}" data-t="${entry.timestamp}">Löschen</button></div>`).join('');
-  const skipButton = todaysEntries.length ? '' : '<button class="bt" data-a="skip" aria-label="Heute nicht eintragen">Nein</button>';
+  const skipLabel = scheduleOf(item).isRecurring ? 'Heute nicht' : 'Überspringen';
+  const skipButton = todaysEntries.length ? '' : `<button class="bt" data-a="skip" aria-label="${skipLabel}">${skipLabel}</button>`;
   return `${entryRows}<div class="row" style="padding-left:${indentPx}px">${renderQuickEntryInput(item)}<button class="bt p" data-a="qsave">Speichern</button>${skipButton}<button class="bt" data-a="qcancel" aria-label="Abbrechen">✕</button></div>`;
 }
 

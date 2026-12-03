@@ -75,6 +75,7 @@ function createApp(nowLocalIso = THURSDAY, initialStorage = {}) {
 
 const makeItem = (id, extra = {}) => ({
   id, title: id, parentId: null, kind: 'task', order: 0, note: '', dueDate: '', completed: false, postponedUntil: '', collapsed: false,
+  trackerType: extra.kind === 'category' ? '' : 'bool',
   createdAt: '2026-11-01T08:00:00.000Z', modifiedAt: '2026-11-01T08:00:00.000Z', ...extra,
 });
 const appWith = (items, nowLocalIso) => { const app = createApp(nowLocalIso); app.setItems(items); return app; };

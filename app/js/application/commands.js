@@ -39,6 +39,7 @@ class ItemCommands {
       id: createId(), title: trimmedTitle, parentId, kind,
       order: siblings.length ? siblings[siblings.length - 1].order + 1 : 0,
       note: '', dueDate: '', completed: false, postponedUntil: '', collapsed: false, createdAt: timestamp, modifiedAt: timestamp,
+      trackerType: kind === ItemKind.CATEGORY ? '' : 'bool',
     };
     this.store.items.push(item);
     this.store.notifyChanged();
@@ -97,6 +98,7 @@ class ItemCommands {
       Object.assign(item, { kind, dueDate: '', plannedForDate: '', intervalDays: 0, weeklyTarget: 0, trackerType: '', completed: false });
     } else {
       item.kind = ItemKind.TASK;
+      if (!item.trackerType) item.trackerType = 'bool';
     }
     this.commit(item);
   }
@@ -159,7 +161,7 @@ class ItemCommands {
   }
   setTrackerType(id, trackerType) {
     const item = this.find(id);
-    item.trackerType = trackerType;
+    item.trackerType = trackerType || 'bool';
     this.commit(item);
   }
   setTrackerTarget(id, rawValue) {
@@ -230,12 +232,41 @@ class ItemCommands {
     item.skippedOn = '';
     this.commit(item);
   }
-  /* Ja/Nein pro Tag: leer, Ja, Nein, wieder leer. Die Antwort von heute wird jeweils ersetzt. */
+  /* Wiederholungen ersetzen die heutige Antwort; einmalige Items behalten ihren Drei-Zustands-Status. */
   cycleYesNo(id) {
     const item = this.find(id);
-    const answer = latestBooleanAnswerToday(item);
+    const schedule = scheduleOf(item);
     const todayIsoDate = this.clock.todayIsoDate();
+    const recordedAnswer = latestBooleanAnswerToday(item);
+    let answer = recordedAnswer;
+    if (answer === null && schedule.isRecurring) {
+      if (schedule.isCompleted()) answer = true;
+      else if (schedule.isSkipped()) answer = false;
+    }
+    if (!schedule.isRecurring) {
+      if (item.completed) {
+        item.completed = false;
+        item.skippedOn = todayIsoDate;
+        item.trackerEntries = (item.trackerEntries || []).filter(entry => isoDateOfTimestamp(entry.timestamp) !== todayIsoDate);
+        this.appendEntry(item, false);
+        this.skipDescendants(id);
+      } else if (item.skippedOn) {
+        const skippedDate = item.skippedOn;
+        item.skippedOn = '';
+        item.trackerEntries = (item.trackerEntries || []).filter(entry =>
+          isoDateOfTimestamp(entry.timestamp) !== skippedDate || entry.value !== false);
+      } else {
+        item.completed = true;
+        item.skippedOn = '';
+        this.recordCompletionDate(item, todayIsoDate);
+        this.appendEntry(item, true);
+        this.completeDescendants(id);
+      }
+      this.commit(item);
+      return;
+    }
     item.trackerEntries = (item.trackerEntries || []).filter(entry => isoDateOfTimestamp(entry.timestamp) !== todayIsoDate);
+    item.skippedOn = '';
     if (answer === null) this.appendEntry(item, true);
     else if (answer === true) this.appendEntry(item, false);
     if (scheduleOf(item).isRecurring) {
@@ -250,6 +281,7 @@ class ItemCommands {
         child.completed = true;
         child.skippedOn = '';
         this.recordCompletionDate(child, this.clock.todayIsoDate());
+        if (child.trackerType === 'bool') this.appendEntry(child, true);
         child.modifiedAt = this.clock.now().toISOString();
       }
     });
@@ -293,7 +325,14 @@ class ItemCommands {
     if (scheduleOf(item).isRecurring) {
       const todayIsoDate = this.clock.todayIsoDate();
       item.completionDates = completionDatesOf(item);
-      if (!item.completionDates.includes(todayIsoDate)) item.completionDates.push(todayIsoDate);
+      if (parsed.value !== false && !item.completionDates.includes(todayIsoDate)) item.completionDates.push(todayIsoDate);
+      if (item.trackerType === 'bool' && parsed.value === false) item.completionDates = item.completionDates.filter(date => date !== todayIsoDate);
+    } else if (item.trackerType === 'bool' && parsed.value === false) {
+      item.completed = false;
+      item.skippedOn = this.clock.todayIsoDate();
+    } else {
+      item.completed = true;
+      this.recordCompletionDate(item, this.clock.todayIsoDate());
     }
     this.commit(item);
     return true;
@@ -312,6 +351,11 @@ class ItemCommands {
       : remainingEntriesOnDate.length > 0;
     if (scheduleOf(item).isRecurring && (hasQuickEntryTracker(item) || item.trackerType === 'bool') && !stillCompleted) {
       item.completionDates = completionDatesOf(item).filter(date => date !== entryDate);
+    } else if (!scheduleOf(item).isRecurring && item.completed && item.trackerEntries.length === 0) {
+      item.completed = false;
+      item.completionDates = completionDatesOf(item).filter(date => date !== entryDate);
+    } else if (!scheduleOf(item).isRecurring && item.trackerType === 'bool' && item.skippedOn === entryDate) {
+      item.skippedOn = '';
     }
     this.commit(item);
     return true;
@@ -333,13 +377,11 @@ class ItemCommands {
 
     entry.value = parsed.value;
     entry.timestamp = newTimestamp;
-    if (scheduleOf(item).isRecurring) {
-      const remainingOnOldDate = item.trackerEntries.some(candidate =>
-        candidate !== entry && isoDateOfTimestamp(candidate.timestamp) === oldDate);
-      const dates = completionDatesOf(item).filter(date => date !== oldDate || remainingOnOldDate);
-      if (!dates.includes(rawDate)) dates.push(rawDate);
-      item.completionDates = dates;
-    }
+    const remainingOnOldDate = item.trackerEntries.some(candidate =>
+      candidate !== entry && isoDateOfTimestamp(candidate.timestamp) === oldDate);
+    const dates = completionDatesOf(item).filter(date => date !== oldDate || remainingOnOldDate);
+    if (!dates.includes(rawDate)) dates.push(rawDate);
+    item.completionDates = dates;
     this.commit(item);
     return true;
   }
@@ -356,6 +398,10 @@ class ItemCommands {
     (item.trackerEntries = item.trackerEntries || []).push({ timestamp: date.toISOString(), value: parsed.value });
     item.skippedOn = '';
     if (scheduleOf(item).isRecurring) this.recordCompletionDate(item, rawDate);
+    else {
+      item.completed = true;
+      this.recordCompletionDate(item, rawDate);
+    }
     this.commit(item);
     return true;
   }

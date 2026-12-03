@@ -14,7 +14,7 @@ function fulfilledRecordOn(item, date, entries = entriesOn(item, date), hasCompl
   if (isCategory(item)) return null;
   if (item.trackerType === 'bool') {
     const latest = entries.slice().sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
-    return latest && latest.value === true ? [latest] : null;
+    return latest ? (latest.value === true ? [latest] : null) : hasCompletion ? [] : null;
   }
   if (['num', 'text', 'enum'].includes(item.trackerType)) return entries.length ? entries : null;
   if (!hasCompletion) return null;

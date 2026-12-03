@@ -101,7 +101,7 @@ const renderTrackingBody = ({ item }) => {
   const typeOptions = TRACKER_TYPES.map(([value, label]) => `<option value="${value}"${item.trackerType === value ? ' selected' : ''}>${label}</option>`).join('');
   const targetField = item.trackerType === 'num' ? `<label>Zielwert (optional)<input type="number" step="any" data-f="tg" value="${item.trackerTarget == null ? '' : item.trackerTarget}"></label>` : '';
   const optionsField = item.trackerType === 'enum' ? `<label>Optionen, mit Komma getrennt<input data-f="en" value="${escapeHtml(item.trackerOptions || '')}"></label>` : '';
-  return `<label>Typ<select data-f="tk"><option value="">Kein Tracking</option>${typeOptions}</select></label>${targetField}${optionsField}${item.trackerType ? renderTrackerEntries(item) : ''}`;
+  return `<label>Typ<select data-f="tk">${typeOptions}</select></label>${targetField}${optionsField}${item.trackerType ? renderTrackerEntries(item) : ''}`;
 };
 const renderPostponeBody = ({ item, postponement }) =>
   `<label>Bis (dann erscheint es wieder)<input type="date" data-f="post" value="${item.postponedUntil || ''}" min="${addDays(1)}"></label><div class="ln"><button class="bt" data-a="pp" data-d="1">+1 Tag</button><button class="bt" data-a="pp" data-d="7">+1 Woche</button><button class="bt" data-a="pp" data-d="30">+1 Monat</button></div>${postponement === Postponement.OWN ? '<button class="bt w" data-a="unpost">Postpone aufheben</button>' : ''}${postponement === Postponement.INHERITED ? '<small>Pausiert, weil ein übergeordnetes Item postponed ist oder wartet.</small>' : ''}${postponement === Postponement.WAITING ? '<small>Wartet bis zur nächsten Fälligkeit der Wiederholung (Score unter 1).</small>' : ''}`;
