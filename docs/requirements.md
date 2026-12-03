@@ -86,10 +86,11 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 4.2.1 | Einträge werden zeitlich gespeichert | umgesetzt |
 | 4.2.2 | Einträge jederzeit möglich | umgesetzt |
 | 4.2.3 | Jeder Eintrag hat einen Zeitstempel | umgesetzt |
-| 4.2.4 | Numerische Werte werden vollständig historisiert; vergangene Werte sind im Bearbeiten-Fenster unter Erledigungen bearbeit- und löschbar, beim Löschen des letzten Werts eines Tages entfällt auch dessen Tracking-Erledigung | umgesetzt |
+| 4.2.4 | Numerische Werte werden vollständig historisiert; vergangene Werte sind im Bearbeiten-Fenster unter Erledigungen nachtrag-, bearbeit- und löschbar, beim Löschen des letzten Werts eines Tages entfällt auch dessen Tracking-Erledigung | umgesetzt |
 | 4.2.5 | Tracking-Daten sind exportierbar (CSV als kopierbarer Text) | umgesetzt |
+| 4.2.6 | **[neu]** Zahlenwerte können mit frei gewähltem vergangenem Datum nachgetragen werden; Zukunfts- und ungültige Datumswerte sind ausgeschlossen | umgesetzt |
 | 4.3 | **[neu]** Direkteingabe ohne Bearbeiten-Fenster: Zahl, Text und Auswahl über „+" in der Zeile und in der ⚑-Liste. Ein Eintrag von heute zählt als erledigt, heutige Einträge sind löschbar (die Erledigung wird dabei zurückgenommen) | umgesetzt |
-| 4.4 | **[neu]** Ja/Nein pro Tag: leer → Ja → Nein → leer; jede Antwort ersetzt die von heute. Ja und Nein schreiben einen Eintrag. Nein zählt als übersprungen. Fragt jeden Tag neu | umgesetzt |
+| 4.4 | **[neu]** Ja/Nein pro Tag: leer → Ja → Nein → leer; jede Antwort ersetzt die von heute. Ja und Nein schreiben einen Eintrag. Nein zählt als übersprungen. Fragt jeden Tag neu. Ohne Tracking gibt es dagegen keine Ja/Nein-Antwort und keinen Tracking-Verlauf | umgesetzt |
 | 4.5 | **[neu]** Überspringen bei Zahl, Text und Auswahl: Button „Nein" in der Eingabezeile (nur ohne Eintrag von heute), Anzeige ✗, ein Tipp darauf hebt es auf, ein Eintrag hebt es ebenfalls auf. Es wird nichts in den Verlauf geschrieben | umgesetzt |
 
 ## 5. Gefühle und Themen
@@ -170,7 +171,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 8.4.2 | **[neu]** Score: flache Liste der Intervall-Aufgaben (über 1 Tag) und Wochenziele, nach Score oder Druck sortiert | umgesetzt |
 | 8.4.3 | **[neu]** ☀ Heute: ☀ markierte, heute fällige und überfällige offene Items in Baumreihenfolge, mit Fortschritt „x von y erledigt"; Pausierte nur mit Schalter | umgesetzt |
 | 8.4.4 | **[neu]** ⚑-Liste siehe 7.3 | umgesetzt |
-| 8.4.5 | Statistik: zwischen Tasks und Tracking umschalten; Filter und Hinzufügen-Leiste sind ausgeblendet; Tracker-Verläufe zeigen Zahlen-Graphen oder Ja/Nein-, Text- und Auswahlwerte | umgesetzt |
+| 8.4.5 | Statistik: zwischen Tasks und Tracking umschalten; Filter und Hinzufügen-Leiste sind ausgeblendet; Tracker-Verläufe zeigen Zahlen-Graphen oder Ja/Nein-, Text- und Auswahlwerte; Wochenziel-Punkte sind als sechs Kalenderwochen nebeneinander sichtbar | umgesetzt |
 
 ### 8.5 Anzeige-Reihenfolge
 
@@ -190,6 +191,7 @@ Architektur, Datenformat und Arbeitsweise stehen im Übergabe-Dokument. Diese Da
 | 9.2.2 | Aktueller Prioritäts-Score | umgesetzt |
 | 9.2.3 | **[neu]** Erledigungsdaten einmaliger Aufgaben speichern und Erledigungen tageweise anzeigen | umgesetzt |
 | 9.2.4 | **[neu]** Gesamten Verlauf erfüllter Items chronologisch anzeigen, inklusive eingetragener Werte aller Tracker-Typen; Zahlen-Tracker über wählbare Zeiträume vergleichen, Interpolation nur in der Darstellung | umgesetzt |
+| 9.2.5 | **[neu]** Wochenziel-Statistik: erreichte Punkte der letzten sechs Kalenderwochen vertikal je Woche darstellen; die aktuelle Woche steht rechts | umgesetzt |
 
 ## 10. Datenexport
 

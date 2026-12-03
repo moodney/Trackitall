@@ -234,6 +234,14 @@ const actionHandlers = {
     return dateInput && valueInput && commands.updateNumericEntry(id, dataset.t, valueInput.value, dateInput.value)
       ? Refresh.FULL : Refresh.NONE;
   },
+  'numeric-entry-add': withItem(({ item }) => {
+    const dateInput = $('#numeric-new-date');
+    const valueInput = $('#numeric-new-value');
+    if (dateInput && valueInput && commands.addNumericEntryOn(item.id, valueInput.value, dateInput.value)) return Refresh.FULL;
+    const error = $('#numeric-new-error');
+    if (error) error.textContent = 'Bitte ein gültiges Datum bis heute und einen Zahlenwert eingeben.';
+    return Refresh.NONE;
+  }),
   wdt: withItem(({ item, dataset }) => (commands.toggleCompletionOn(item.id, dataset.d) ? Refresh.FULL : Refresh.NONE)),
   rmc: withItem(({ item, dataset }) => { commands.removeCompletion(item.id, dataset.d); return Refresh.FULL; }),
 

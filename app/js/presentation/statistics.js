@@ -1,10 +1,11 @@
 import { escapeHtml, itemStore, uiState } from '../core/state.js';
 import { addDays, clock, isoDateOfTimestamp } from '../domain/date.js';
 import { itemTree, isCategory } from '../domain/tree.js';
-import { completionDatesOf } from '../domain/schedules.js';
+import { completionDatesOf, countCompletionsInWeek, WeekCalendar } from '../domain/schedules.js';
 import { renderBadge } from './rows.js';
 
 const STATISTICS_RANGES = [7, 30, 90];
+const WEEKLY_STATISTICS_WEEKS = 6;
 const selectedRange = () => STATISTICS_RANGES.includes(uiState.statisticsRangeDays) ? uiState.statisticsRangeDays : 30;
 const entriesOn = (item, date) => (item.trackerEntries || [])
   .filter(entry => isoDateOfTimestamp(entry.timestamp) === date);
@@ -176,6 +177,32 @@ function renderNumericStatistics(selected, rangeDays) {
   return `<p class="stat-summary">${comparison}</p>${renderNumericChart(selected, rangeDays)}<small>Kurvenlücken zwischen Messwerten sind linear interpoliert. Kennzahlen verwenden ausschließlich erfasste Werte.</small>`;
 }
 
+function weeklyGoalWeeks(item, weekCount = WEEKLY_STATISTICS_WEEKS, today = clock.todayIsoDate()) {
+  const currentWeek = WeekCalendar.startOf(today);
+  return Array.from({ length: weekCount }, (_, index) => {
+    const start = addDays((index - weekCount + 1) * 7, currentWeek);
+    return { start, count: countCompletionsInWeek(item, start) };
+  });
+}
+
+function renderWeeklyGoalChart(item) {
+  const weeks = weeklyGoalWeeks(item);
+  const target = item.weeklyTarget;
+  const x = index => 52 + index * 54;
+  const y = point => 134 - point * 14;
+  const gridLines = Array.from({ length: target + 1 }, (_, count) =>
+    `<path class="stat-grid" d="M42 ${y(count)}H332"/>`).join('');
+  const points = weeks.map(({ start, count }, index) => {
+    const visibleCount = Math.min(count, target);
+    const circles = Array.from({ length: target }, (_, point) =>
+      `<circle class="stat-week-dot${point < visibleCount ? ' done' : ''}" cx="${x(index)}" cy="${y(point + 1)}" r="4"><title>${start}: ${count}/${target} erledigt</title></circle>`).join('');
+    return `${circles}<text class="stat-axis" x="${x(index)}" y="153" text-anchor="middle">${shortDate(start)}</text>`;
+  }).join('');
+  const axisLabels = [0, target].map(count =>
+    `<text class="stat-axis" x="36" y="${y(count) + 3}" text-anchor="end">${count}</text>`).join('');
+  return `<h4>Wochenziel · letzte ${WEEKLY_STATISTICS_WEEKS} Kalenderwochen</h4><svg class="stat-chart stat-week-chart" viewBox="0 0 360 166" role="img" aria-label="${escapeHtml(item.title)}: Erledigungen je Kalenderwoche, letzte sechs Wochen">${gridLines}${axisLabels}${points}</svg><small>Jede Spalte zeigt die Wochenziel-Punkte aus dem Baum; aktuelle Woche rechts.</small>`;
+}
+
 function renderTrackedHistory(item) {
   const groupedEntries = new Map();
   for (const entry of item.trackerEntries || []) {
@@ -198,18 +225,23 @@ function renderTrackedHistory(item) {
 }
 
 function renderTrackingStatistics(rangeDays) {
-  const trackers = trackedItems();
-  if (!trackers.length) return '<section class="stat-section"><h2>Tracking</h2><p class="em">Noch keine Tracking-Items vorhanden.</p></section>';
-  const selected = trackers.find(item => item.id === uiState.statisticsTrackerId) || trackers[0];
+  const statisticsItems = itemStore.items.filter(item => !isCategory(item) && (item.trackerType || item.weeklyTarget > 0));
+  if (!statisticsItems.length) return '<section class="stat-section"><h2>Tracking</h2><p class="em">Noch keine Tracking-Items oder Wochenziele vorhanden.</p></section>';
+  const selected = statisticsItems.find(item => item.id === uiState.statisticsTrackerId) || statisticsItems[0];
   uiState.statisticsTrackerId = selected.id;
-  const options = trackers.map(item =>
-    `<option value="${escapeHtml(item.id)}"${item.id === selected.id ? ' selected' : ''}>${escapeHtml(item.title)} · ${item.trackerType === 'num' ? 'Zahl' : item.trackerType === 'bool' ? 'Ja/Nein' : item.trackerType === 'enum' ? 'Auswahl' : 'Text'}</option>`).join('');
+  const options = statisticsItems.map(item => {
+    const type = item.trackerType === 'num' ? 'Zahl' : item.trackerType === 'bool' ? 'Ja/Nein' : item.trackerType === 'enum' ? 'Auswahl' : item.trackerType === 'text' ? 'Text' : 'Wochenziel';
+    const goal = item.weeklyTarget > 0 ? ` · Ziel ${item.weeklyTarget}×/Woche` : '';
+    return `<option value="${escapeHtml(item.id)}"${item.id === selected.id ? ' selected' : ''}>${escapeHtml(item.title)} · ${type}${goal}</option>`;
+  }).join('');
   const rangeControls = selected.trackerType === 'num'
     ? `<div class="stat-controls"><b>Zeitraum</b><div class="ln">${STATISTICS_RANGES.map(days => `<button class="bt${days === rangeDays ? ' p' : ''}" data-a="statistics-range" data-id="${days}">${days} Tage</button>`).join('')}</div></div>`
     : '';
-  const history = selected.trackerType === 'num'
-    ? renderNumericStatistics(selected, rangeDays)
-    : renderTrackedHistory(selected);
+  const history = [
+    selected.trackerType === 'num' ? renderNumericStatistics(selected, rangeDays)
+      : selected.trackerType ? renderTrackedHistory(selected) : '',
+    selected.weeklyTarget > 0 ? renderWeeklyGoalChart(selected) : '',
+  ].filter(Boolean).join('');
   return `<section class="stat-section"><h2>Tracking</h2><label>Tracker<select id="statistics-tracker">${options}</select></label>${rangeControls}<h3>${escapeHtml(selected.title)}</h3>${history}</section>`;
 }
 
@@ -227,7 +259,7 @@ function renderStatisticsView() {
 }
 
 export {
-  STATISTICS_RANGES, fulfilledRecordOn, renderDailyHistory, numericTrackers,
+  STATISTICS_RANGES, WEEKLY_STATISTICS_WEEKS, fulfilledRecordOn, renderDailyHistory, numericTrackers,
   trackedItems, dailyNumericValues, periodNumericSummary, periodAverage, renderNumericChart,
-  renderNumericStatistics, renderTrackedHistory, renderTrackingStatistics, renderStatisticsView,
+  renderNumericStatistics, weeklyGoalWeeks, renderWeeklyGoalChart, renderTrackedHistory, renderTrackingStatistics, renderStatisticsView,
 };

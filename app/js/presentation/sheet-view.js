@@ -49,9 +49,11 @@ function renderIntervalHistory(item) {
 function renderNumericEntryHistory(item) {
   const entries = (item.trackerEntries || []).slice()
     .sort((first, second) => second.timestamp.localeCompare(first.timestamp));
-  if (!entries.length) return '';
-  return `<div class="cl"><small>Vergangene Zahlenwerte</small>${entries.map((entry, index) =>
-    `<div class="numeric-history-entry"><label>Datum<input id="numeric-date-${index}" type="date" max="${clock.todayIsoDate()}" value="${isoDateOfTimestamp(entry.timestamp)}"></label><label>Wert<input id="numeric-value-${index}" type="number" step="any" value="${escapeHtml(entry.value)}"></label><div class="ln"><button class="bt p" data-a="numeric-entry-save" data-id="${escapeHtml(item.id)}" data-index="${index}" data-t="${escapeHtml(entry.timestamp)}">Speichern</button><button class="bt" data-a="rme" data-id="${escapeHtml(item.id)}" data-t="${escapeHtml(entry.timestamp)}">Löschen</button></div></div>`).join('')}</div>`;
+  const history = entries.length
+    ? `<small>Vergangene Zahlenwerte</small>${entries.map((entry, index) =>
+      `<div class="numeric-history-entry"><label>Datum<input id="numeric-date-${index}" type="date" max="${clock.todayIsoDate()}" value="${isoDateOfTimestamp(entry.timestamp)}"></label><label>Wert<input id="numeric-value-${index}" type="number" step="any" value="${escapeHtml(entry.value)}"></label><div class="ln"><button class="bt p" data-a="numeric-entry-save" data-id="${escapeHtml(item.id)}" data-index="${index}" data-t="${escapeHtml(entry.timestamp)}">Speichern</button><button class="bt" data-a="rme" data-id="${escapeHtml(item.id)}" data-t="${escapeHtml(entry.timestamp)}">Löschen</button></div></div>`).join('')}`
+    : '';
+  return `<div class="cl"><div class="numeric-history-entry"><label>Datum<input id="numeric-new-date" type="date" max="${clock.todayIsoDate()}" required></label><label>Wert<input id="numeric-new-value" type="number" step="any" required></label><button class="bt p" data-a="numeric-entry-add">Nachtragen</button></div><small id="numeric-new-error"></small>${history}</div>`;
 }
 
 /* Datum wählen und bestätigen trägt die Erledigung sofort ein. */

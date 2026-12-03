@@ -160,6 +160,12 @@ test('Score: Intervall nutzt letzte Erledigung, sonst Erstelldatum', () => {
   near(app.run("scheduleOf(itemTree.findById('a')).pressure()"), 1);
   near(app.run("scheduleOf(itemTree.findById('b')).pressure()"), 1);
 });
+test('Score: Intervall ohne erste Erledigung steigt ab Erstellungsdatum', () => {
+  const app = appWith([makeItem('fresh', { intervalDays: 5, createdAt: '2026-11-23T08:00:00.000Z' })]);
+  near(app.run("scheduleOf(itemTree.findById('fresh')).pressure()"), 3 / 5);
+  app.setNow('2026-11-28T10:00:00');
+  near(app.run("scheduleOf(itemTree.findById('fresh')).pressure()"), 1);
+});
 test('Druck: Wochenziel 3, Beispiele aus der Besprechung', () => {
   const weekly = comps => [makeItem('w', { weeklyTarget: 3, completionDates: comps })];
   near(appWith(weekly([]), '2026-11-23T10:00:00').run("scheduleOf(itemTree.findById('w')).pressure()"), 3 / 7);
@@ -303,6 +309,23 @@ test('Zahleneinträge: historische Werte in Erledigungen bearbeiten und Statisti
   app.run("uiState.statisticsMode = 'tracking'");
   const chart = app.run("renderNumericChart(itemTree.findById('n'), 30)");
   assert.strictEqual((chart.match(/<circle class="stat-dot"/g) || []).length, 1);
+});
+test('Zahleneinträge: neuen Wert mit gewähltem historischen Datum nachtragen', () => {
+  const app = appWith([makeItem('n', { trackerType: 'num', intervalDays: 1 })]);
+  app.run("uiState.editedItemId = 'n'; uiState.sheetMode = 'item'; uiState.openSectionsFor = 'n'; uiState.openSections = { comp: true }");
+  const sheet = app.run('renderItemSheet(itemTree.findById("n"))');
+  assert.ok(sheet.includes('numeric-new-date') && sheet.includes('numeric-new-value') && sheet.includes('data-a="numeric-entry-add"'));
+  app.elements['#numeric-new-date'] = { value: '2026-11-24' };
+  app.elements['#numeric-new-value'] = { value: '72.5' };
+  app.click({ a: 'numeric-entry-add' });
+  app.click({ a: 'numeric-entry-add' });
+  const entries = app.json("itemTree.findById('n').trackerEntries");
+  assert.deepStrictEqual(entries.map(entry => entry.value), [72.5, 72.5]);
+  assert.deepStrictEqual(app.json("itemTree.findById('n').trackerEntries.map(entry => isoDateOfTimestamp(entry.timestamp))"), ['2026-11-24', '2026-11-24']);
+  assert.deepStrictEqual(app.item('n').completionDates, ['2026-11-24']);
+  app.elements['#numeric-new-date'].value = '2026-02-30';
+  assert.strictEqual(app.run("commands.addNumericEntryOn('n', '74', '2026-02-30')"), false);
+  assert.strictEqual(app.run("commands.addNumericEntryOn('n', '74', '2026-11-27')"), false);
 });
 test('Aktion settype: Kategorie setzt Aufgabenfelder zurück', () => {
   const app = appWith([makeItem('x', { dueDate: '2026-11-30', plannedForDate: '2026-11-26', intervalDays: 2, weeklyTarget: 0, trackerType: 'num', completed: true })]);
@@ -574,6 +597,21 @@ test('Statistik: Zeitraum und Zahlen-Tracker sind auswählbar', () => {
   assert.ok(app.run('renderStatisticsView()').includes('Gut'));
   app.click({ a: 'statistics-mode', id: 'tasks' });
   assert.ok(app.run('renderStatisticsView()').includes('Tasks · erledigt und erfasst'));
+});
+test('Statistik: Wochenziel-Punkte zeigen sechs Kalenderwochen vertikal', () => {
+  const app = appWith([makeItem('goal', {
+    title: 'Lesen', weeklyTarget: 3, completionDates: ['2026-10-19', '2026-10-20', '2026-11-03', '2026-11-24'],
+  })]);
+  app.run("uiState.statisticsMode = 'tracking'");
+  const stats = app.run('renderStatisticsView()');
+  assert.ok(stats.includes('Ziel 3×/Woche') && stats.includes('letzte 6 Kalenderwochen'));
+  assert.deepStrictEqual(app.json("weeklyGoalWeeks(itemTree.findById('goal')).map(week => [week.start, week.count])"), [
+    ['2026-10-19', 2], ['2026-10-26', 0], ['2026-11-02', 1],
+    ['2026-11-09', 0], ['2026-11-16', 0], ['2026-11-23', 1],
+  ]);
+  assert.strictEqual((stats.match(/class="stat-week-dot done"/g) || []).length, 4);
+  assert.strictEqual((stats.match(/class="stat-week-dot/g) || []).length, 18);
+  assert.ok(stats.includes('aktuelle Woche rechts'));
 });
 test('Statistik: Filter und Hinzufügen-Leiste sind ausgeblendet', () => {
   const app = appWith([]);

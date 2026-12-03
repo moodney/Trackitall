@@ -343,6 +343,22 @@ class ItemCommands {
     this.commit(item);
     return true;
   }
+  addNumericEntryOn(id, rawValue, rawDate) {
+    const item = this.find(id);
+    if (!item || item.trackerType !== 'num') return false;
+    const parsed = parseEntryValue('num', rawValue);
+    if (!parsed.valid || !/^\d{4}-\d{2}-\d{2}$/.test(rawDate) || rawDate > this.clock.todayIsoDate()) return false;
+    const date = new Date(`${rawDate}T12:00:00`);
+    if (Number.isNaN(date.getTime()) || toIsoDate(date) !== rawDate) return false;
+    while ((item.trackerEntries || []).some(entry => entry.timestamp === date.toISOString())) {
+      date.setMilliseconds(date.getMilliseconds() + 1);
+    }
+    (item.trackerEntries = item.trackerEntries || []).push({ timestamp: date.toISOString(), value: parsed.value });
+    item.skippedOn = '';
+    if (scheduleOf(item).isRecurring) this.recordCompletionDate(item, rawDate);
+    this.commit(item);
+    return true;
+  }
 }
 const commands = new ItemCommands(itemStore, itemTree, clock);
 

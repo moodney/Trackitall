@@ -98,4 +98,6 @@ small{color:var(--mu)}
 .stat-grid{fill:none;stroke:var(--ln);stroke-width:1}
 .stat-line{fill:none;stroke:var(--ac);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .stat-dot{fill:var(--or);stroke:var(--sf);stroke-width:1.5}
+.stat-week-dot{fill:var(--sf);stroke:var(--ac);stroke-width:1.5}
+.stat-week-dot.done{fill:var(--ac)}
 .stat-axis{fill:var(--mu);font-size:10px}
